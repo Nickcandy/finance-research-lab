@@ -5,6 +5,7 @@ import { AllEventsPage } from "./pages/AllEventsPage";
 import { EventDetailPage } from "./pages/EventDetailPage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { LoginPage } from "./pages/LoginPage";
+import { QuantPage } from "./pages/QuantPage";
 import { ResearchPage } from "./pages/ResearchPage";
 import { StockPage } from "./pages/StockPage";
 import { TodayPage } from "./pages/TodayPage";
@@ -29,6 +30,7 @@ function currentPage() {
   if (stockMatch) return <StockPage symbol={decodeURIComponent(stockMatch[1]!).toUpperCase()} />;
   if (path === "/history") return <HistoryPage />;
   if (path === "/research") return <ResearchPage />;
+  if (path === "/quant") return <QuantPage />;
   if (path === "/watchlist") return <WatchlistPage />;
   if (path === "/events") return <AllEventsPage runRef={runRef} />;
   return <TodayPage />;

@@ -316,6 +316,7 @@ finance-lab quant report --strategy ma   # 写 reports/quant/ma.md（含图）
 finance-lab quant paper run              # 模拟盘：更新数据、成交上周信号、记录本周信号
 finance-lab quant paper status
 streamlit run apps/quant_dashboard.py    # 本地看板：当前信号、回测、参数敏感性、模拟盘
+# 网页前端里也有同样四块：finance-lab serve 后打开 /quant（只读；没装 quant 依赖时接口返回 503）
 ```
 
 **组成**
@@ -329,6 +330,7 @@ streamlit run apps/quant_dashboard.py    # 本地看板：当前信号、回测�
 | `quant/research.py` / `report.py` | 样本内外拆分、参数扫描、Markdown 报告和图 |
 | `quant/paper.py` | 模拟盘账本（SQLite）：信号、纸面成交、净值 |
 | `apps/quant_dashboard.py` | Streamlit 看板（只读） |
+| `quant/web.py` + `web/src/pages/QuantPage.tsx` | 网页前端的“中长期量化”页：`/api/quant/overview`、`backtest`、`sweep`、`paper` 四个只读接口 |
 | `notebooks/quant/` | 研究 Notebook |
 | `scripts/quant-paper-weekly.*` | 每周五 16:30 自动跑模拟盘的脚本和 launchd 模板 |
 

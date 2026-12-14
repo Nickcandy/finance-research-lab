@@ -58,6 +58,7 @@ _EVENT_REPORT_RE = re.compile(rf"^/api/radars/{_RUN_REF}/events/(evt_[0-9a-f]{{1
 _HISTORY_ITEM_RE = re.compile(r"^/api/radars/history/(\d{8}T\d{6}[+-]\d{4})$")
 _TECHNICAL_RE = re.compile(r"^/api/stocks/([0-9A-Za-z.]{6,9})/technical$")
 _AGENT_RUN_RE = re.compile(r"^/api/agent/runs/([0-9T]{15}-[0-9a-f]{6})$")
+_QUANT_PATHS = {"/api/quant/overview", "/api/quant/backtest", "/api/quant/sweep", "/api/quant/paper"}
 SESSION_COOKIE = "frl_session"
 ACCESS_PASSWORD_ENV = "FRL_ACCESS_PASSWORD"
 
@@ -665,6 +666,7 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
         scheduler: RadarScheduler | None = None,
         agent_service: StockAgentService | None = None,
         price_cache_path: str | Path = "data/price_cache",
+        quant_service: Any = None,
         **kwargs: Any,
     ) -> None:
         self.snapshot_path = Path(snapshot_path)
@@ -676,6 +678,7 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
         self.scheduler = scheduler
         self.agent_service = agent_service
         self.price_cache_path = price_cache_path
+        self.quant_service = quant_service
         super().__init__(*args, **kwargs)
 
     # ---- dispatch -------------------------------------------------------
@@ -746,6 +749,9 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/schedule":
             self._write_schedule()
+            return
+        if path in _QUANT_PATHS:
+            self._write_quant(path, query)
             return
         technical_match = _TECHNICAL_RE.match(path)
         if technical_match:
@@ -987,6 +993,57 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
             result["industry"] = company.industry if company else ""
             self._write_json(HTTPStatus.OK, result)
 
+    def _write_quant(self, path: str, query: dict[str, list[str]]) -> None:
+        """Read-only quant pages: local bars, backtests and the paper ledger."""
+
+        try:
+            from .quant.web import QuantDataMissing, QuantRequestError
+        except ImportError as exc:
+            self._write_json(
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                {
+                    "error": "quant_unavailable",
+                    "message": f"量化模块未安装（pip install -e '.[quant]'）：{exc.name}",
+                },
+            )
+            return
+        service = self.quant_service
+        if service is None:
+            self._write_json(
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                {"error": "quant_unavailable", "message": "量化模块未启用"},
+            )
+            return
+        first = {key: values[0] for key, values in query.items() if values}
+        symbol = first.pop("symbol", "")
+        strategy = first.pop("strategy", "ma")
+        try:
+            if path == "/api/quant/overview":
+                payload = service.overview()
+            elif path == "/api/quant/paper":
+                payload = service.paper()
+            elif path == "/api/quant/sweep":
+                payload = service.sweep(symbol, strategy)
+            else:
+                payload = service.backtest(symbol, strategy, first)
+        except QuantRequestError as exc:
+            self._write_json(HTTPStatus.BAD_REQUEST, {"error": "bad_request", "message": str(exc)})
+        except QuantDataMissing as exc:
+            self._write_json(HTTPStatus.NOT_FOUND, {"error": "quant_data_missing", "message": str(exc)})
+        except FileNotFoundError as exc:
+            self._write_json(
+                HTTPStatus.NOT_FOUND,
+                {"error": "quant_data_missing", "message": f"找不到量化配置或数据：{exc.filename}"},
+            )
+        except Exception as exc:
+            logger.exception("quant request failed: %s", path)
+            self._write_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": "quant_failed", "message": f"量化计算失败：{exc}"},
+            )
+        else:
+            self._write_json(HTTPStatus.OK, payload)
+
     def _write_schedule(self) -> None:
         scheduler = self.scheduler
         if scheduler is None:
@@ -1154,6 +1211,7 @@ def create_server(
     schedule_weekdays_only: bool = False,
     agent_service: StockAgentService | None = None,
     price_cache_path: str | Path = "data/price_cache",
+    quant_service: Any = None,
 ) -> RadarServer:
     config = analysis_config or AnalysisConfig()
     agent_service = agent_service or StockAgentService(snapshot_path, config)
@@ -1169,6 +1227,8 @@ def create_server(
         )
     )
     watchlist_store = WatchlistStore(config.watchlist_path, config.a_share_universe_path)
+    if quant_service is None:
+        quant_service = _default_quant_service()
     scheduler = (
         RadarScheduler(
             generation_service,
@@ -1189,6 +1249,7 @@ def create_server(
         scheduler=scheduler,
         agent_service=agent_service,
         price_cache_path=price_cache_path,
+        quant_service=quant_service,
     )
     server = RadarServer((host, port), handler)
     server.agent_service = agent_service
@@ -1199,6 +1260,17 @@ def create_server(
     if scheduler is not None:
         scheduler.start()
     return server
+
+
+def _default_quant_service() -> Any:
+    """The quant pages need the optional `quant` extra; without it they answer 503."""
+
+    try:
+        from .quant.web import QuantService
+    except ImportError:
+        logger.info("quant extra not installed; /api/quant/* will answer 503")
+        return None
+    return QuantService()
 
 
 def _backfill_history(snapshot_path: str | Path) -> None:

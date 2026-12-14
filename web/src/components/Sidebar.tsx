@@ -1,4 +1,4 @@
-import { Activity, BookOpenText, CircleDot, Clock3, FlaskConical, ListTree, Star, Bot } from "lucide-react";
+import { Activity, BookOpenText, CircleDot, Clock3, FlaskConical, ListTree, Star, Bot, TrendingUp } from "lucide-react";
 
 export function Sidebar() {
   const path = window.location.pathname;
@@ -54,6 +54,16 @@ export function Sidebar() {
           <Clock3 className="size-4" aria-hidden="true" />
           运行记录
         </a>
+
+        <p className="mt-8 px-3 text-[11px] font-medium tracking-[0.16em] text-sidebar-muted">量化</p>
+        <a
+          href="/quant"
+          aria-current={path === "/quant" ? "page" : undefined}
+          className={`mt-3 flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold ${path === "/quant" ? "bg-brand" : "text-sidebar-muted"}`}
+        >
+          <TrendingUp className="size-4" aria-hidden="true" />
+          中长期量化
+        </a>
       </nav>
 
       <div className="mt-auto space-y-3">
@@ -66,7 +76,7 @@ export function Sidebar() {
             <span className="size-2 rounded-full bg-[#9CC6B8]" />
             数据来源
           </div>
-          <p className="mt-2 text-xs leading-5 text-sidebar-muted">同花顺 · AkShare · BaoStock</p>
+          <p className="mt-2 text-xs leading-5 text-sidebar-muted">同花顺 · AkShare · BaoStock · Binance</p>
         </div>
         <div className="flex items-center gap-2 px-2 text-[11px] text-sidebar-muted">
           <BookOpenText className="size-3.5" aria-hidden="true" />
