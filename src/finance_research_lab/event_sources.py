@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import tempfile
+import threading
 from http.client import HTTPException, IncompleteRead
 from dataclasses import asdict
 from datetime import datetime, timedelta
@@ -19,6 +22,16 @@ SHANGHAI = ZoneInfo("Asia/Shanghai")
 THS_NEWS_URL = "https://news.10jqka.com.cn/tapp/news/push/stock"
 DEFAULT_MAX_PAGES = 100
 CURSOR_OVERLAP = timedelta(minutes=10)
+# One lock per cache directory: a web-triggered run and a CLI/scheduled run in the same
+# process must not interleave cursor reads and snapshot writes.
+_CACHE_LOCKS: dict[str, threading.Lock] = {}
+_CACHE_LOCKS_GUARD = threading.Lock()
+
+
+def _cache_lock(path: Path) -> threading.Lock:
+    key = str(path.resolve())
+    with _CACHE_LOCKS_GUARD:
+        return _CACHE_LOCKS.setdefault(key, threading.Lock())
 
 
 class EventSource(Protocol):
@@ -55,9 +68,20 @@ class ThsNewsSource:
         if since >= until:
             raise ValueError("since must be earlier than until")
 
-        previous_items, cursor = self._read_latest_snapshot()
+        with _cache_lock(self.cache_dir):
+            return self._fetch_locked(since, until)
+
+    def _fetch_locked(self, since: datetime, until: datetime) -> tuple[NewsItem, ...]:
+        previous_items, cursor, cached_since = self._read_latest_snapshot()
         fetch_since = since
-        if cursor is not None:
+        # Only trust the incremental cursor when the cached window actually covers the start
+        # of the requested window and the cursor lies inside it. Otherwise (e.g. re-running
+        # an older window while a newer cache exists) the cursor would skip the whole window.
+        if (
+            cursor is not None
+            and cached_since is not None
+            and cached_since <= since <= cursor[0] <= until
+        ):
             fetch_since = max(since, cursor[0] - CURSOR_OVERLAP)
 
         records: list[tuple[datetime, NewsItem]] = []
@@ -131,7 +155,6 @@ class ThsNewsSource:
     ) -> None:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         path = self.cache_dir / f"{until.date().isoformat()}.json"
-        temp_path = path.with_suffix(".json.tmp")
         snapshot = {
             "source": self.name,
             "since": since.isoformat(timespec="seconds"),
@@ -141,21 +164,27 @@ class ThsNewsSource:
             "items": [asdict(item) for item in items],
             "cursor": _cursor_payload(items),
         }
+        existing = _read_snapshot_window(path)
+        if existing is not None and existing[1] > until:
+            # A newer window was already cached for this date; never clobber it with a
+            # backfill of an older window.
+            return
+        descriptor, temp_name = tempfile.mkstemp(
+            prefix=f".{path.name}.", suffix=".tmp", dir=self.cache_dir
+        )
+        temp_path = Path(temp_name)
         try:
-            temp_path.write_text(
-                json.dumps(snapshot, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
-            temp_path.replace(path)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(snapshot, ensure_ascii=False, indent=2))
+            os.replace(temp_path, path)
         finally:
-            if temp_path.exists():
-                temp_path.unlink()
+            temp_path.unlink(missing_ok=True)
 
     def _read_latest_snapshot(
         self,
-    ) -> tuple[tuple[NewsItem, ...], tuple[datetime, str] | None]:
+    ) -> tuple[tuple[NewsItem, ...], tuple[datetime, str] | None, datetime | None]:
         if not self.cache_dir.is_dir():
-            return (), None
+            return (), None, None
         for path in sorted(self.cache_dir.glob("????-??-??.json"), reverse=True):
             try:
                 payload = json.loads(path.read_text(encoding="utf-8"))
@@ -163,6 +192,12 @@ class ThsNewsSource:
                 if not isinstance(rows, list):
                     continue
                 items = tuple(NewsItem(**row) for row in rows if isinstance(row, dict))
+                try:
+                    cached_since: datetime | None = _shanghai_time(
+                        datetime.fromisoformat(str(payload["since"]))
+                    )
+                except (KeyError, TypeError, ValueError):
+                    cached_since = None
                 cursor_payload = payload.get("cursor")
                 if isinstance(cursor_payload, dict):
                     published_at = datetime.fromisoformat(str(cursor_payload["published_at"]))
@@ -171,11 +206,22 @@ class ThsNewsSource:
                     published_at = datetime.fromisoformat(items[0].published_at)
                     item_id = _item_id(items[0])
                 else:
-                    return items, None
-                return items, (_shanghai_time(published_at), item_id)
+                    return items, None, cached_since
+                return items, (_shanghai_time(published_at), item_id), cached_since
             except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError):
                 continue
-        return (), None
+        return (), None, None
+
+
+def _read_snapshot_window(path: Path) -> tuple[datetime, datetime] | None:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        return (
+            _shanghai_time(datetime.fromisoformat(str(payload["since"]))),
+            _shanghai_time(datetime.fromisoformat(str(payload["until"]))),
+        )
+    except (OSError, KeyError, TypeError, ValueError):
+        return None
 
 
 def _shanghai_time(value: datetime) -> datetime:

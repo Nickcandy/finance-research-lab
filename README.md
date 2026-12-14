@@ -190,12 +190,30 @@ finance-lab daily-radar \
 finance-lab serve --host 127.0.0.1 --port 8000
 ```
 
+前端打包后可以直接由 Python 服务提供，只跑一个进程（部署到服务器也用这种方式，详见
+[`docs/deployment.md`](docs/deployment.md)）：
+
+```bash
+(cd web && corepack pnpm build)
+finance-lab serve --static-dir web/dist --schedule 08:30,20:00
+```
+
+- `--schedule`：按北京时间定时自动生成日报；`--schedule-weekdays-only` 仅工作日。
+- 环境变量 `FRL_ACCESS_PASSWORD`：设置后网页需要密码登录，所有写操作和 LLM 调用都受保护。
+- 观察池保存在 `data/watchlist.csv`（首次使用时从 `watchlist.example.csv` 复制），不会再改动示例文件。
+- 每次成功生成的日报归档到 `reports/history/`，在「运行记录」页回看，并显示近 30 天 LLM 花费。
+
 本地 API 同时提供日报生成和观察池管理：
 
 ```text
 POST   /api/radars/generate
 GET    /api/radars/current
 POST   /api/radars/current/cancel
+GET    /api/radars/history
+GET    /api/radars/history/{run_id}
+GET    /api/usage?days=30
+GET    /api/schedule
+POST   /api/auth/login
 GET    /api/watchlist
 GET    /api/stocks/search?q=中际
 POST   /api/watchlist
@@ -280,6 +298,52 @@ finance-lab research-agent \
   --watchlist data/watchlist.example.csv \
   --output reports/agent-report.md
 ```
+
+## 个股研究 Agent 与技术面
+
+### 研究助手（真正的 Agent）
+
+日报流水线是**固定步骤**（代码决定先做什么、后做什么，LLM 只负责填结构化 JSON）；
+研究助手是**模型自己规划**：
+
+```
+问题 → [模型选择工具 → 代码执行 → 结果回传模型] × N → 带来源的回答
+```
+
+- 代码：`src/finance_research_lab/stock_agent.py`
+- 工具（`build_stock_tools`）：`resolve_stock`（名称→代码）、`get_company_profile`、
+  `get_technical_analysis`、`get_announcements`（巨潮）、`get_financials`、
+  `search_news`（本地同花顺快讯缓存）、`get_radar_view`（日报中的影响评估/预警）、`get_watchlist`
+- 护栏：最多 8 轮模型调用、16 次工具调用；最后一轮强制 `tool_choice=none` 收尾；
+  工具结果截断到 6000 字符；参数错误/工具异常回传给模型而不是中断；
+  每次调用记入 LLM 计费账本（operation=`stock_agent`）；系统提示要求数字只能来自工具结果、不给买卖指令
+- 运行：`POST /api/agent/runs {question, symbol?}` → 后台线程执行，每一步写入
+  `reports/agent-runs/<id>.json`；前端轮询 `GET /api/agent/runs/<id>` 展示步骤
+- 兼容 DeepSeek 思考模型：带工具调用的回合会把 `reasoning_content` 一并回传
+
+使用 DeepSeek：在 `.env` 中设置
+
+```
+LLM_API_KEY=你的 key
+LLM_BASE_URL=https://api.deepseek.com
+LLM_MODEL=deepseek-chat
+LLM_RESPONSE_FORMAT=json_object
+```
+
+### 技术面分析（确定性计算，不用 LLM）
+
+`GET /api/stocks/<symbol>/technical`，代码在 `technical_analysis.py` / `price_history.py`：
+
+- 数据：BaoStock 前复权日线（北交所或失败时用 AkShare），按收盘时间缓存到 `data/price_cache/`
+- 指标：MA5/10/20/60、MACD、RSI14、布林带、ATR14、量比；趋势（多头/空头排列/震荡）
+- 利多/利空信号：MACD 金叉死叉、RSI 超买超卖、布林带突破、站上/跌破 MA20、放量涨跌、20 日新高新低
+- 支撑/压力：近一年摆动高低点按 0.5ATR 聚类，给出价位、触及次数、距离
+- 参考止损：偏多取「2×ATR」与「最近支撑下方 0.5ATR」中较近者；偏空对称；附第一目标与盈亏比
+- 历史相似形态统计：在本股历史中找技术状态（MA20 上/下、MA20 与 MA60、MACD 柱正负、RSI 区间）
+  与今天相同的日子（相邻样本间隔 ≥5 天，避免重复计数），统计之后 5/10/20 日涨跌分布，
+  以及 20 日内先触及 +2ATR 还是 −2ATR 的比例；**始终显示样本数，样本 <20 时提示不可靠**
+
+这些是历史统计与参考价位，不是买卖建议。
 
 ## Agent v0 设计
 

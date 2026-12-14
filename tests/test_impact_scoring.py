@@ -82,5 +82,5 @@ def test_event_summary_keeps_conflicting_company_directions_mixed() -> None:
     summary = summarize_event_impact(report)
 
     assert summary.direction == "mixed"
-    assert summary.score == 18
+    assert summary.score is None  # +x and -y must not average out
     assert summary.confidence == "medium"

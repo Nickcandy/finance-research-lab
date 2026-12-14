@@ -1,13 +1,18 @@
 from __future__ import annotations
 
-import json
+import threading
 from dataclasses import asdict
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 from .market_evidence import is_fresh_cache
 from .models import MarketSnapshot
+from .timeutil import atomic_write_json, read_json_or_none, shanghai_now, shanghai_today
+
+# BaoStock keeps one global login session per process: concurrent login/logout from the
+# web server's worker threads would break each other's queries.
+_BAOSTOCK_LOCK = threading.Lock()
 
 BAOSTOCK_FIELDS = "date,open,high,low,close,pctChg,volume,amount"
 
@@ -21,14 +26,21 @@ class BaoStockMarketProvider:
         if lookback_days < 1:
             raise ValueError("lookback_days must be positive")
         path = self.cache_dir / f"market-{lookback_days}" / f"{symbol.replace('.', '_')}.json"
-        if not self.refresh and is_fresh_cache(path):
-            return MarketSnapshot(**json.loads(path.read_text(encoding="utf-8")))
+        cached = read_json_or_none(path) if not self.refresh and is_fresh_cache(path) else None
+        if isinstance(cached, dict):
+            return MarketSnapshot(**cached)
 
         bs = _baostock()
+        with _BAOSTOCK_LOCK:
+            rows = self._query(bs, symbol, lookback_days)
+        return self._snapshot(symbol, lookback_days, rows, path)
+
+    @staticmethod
+    def _query(bs: Any, symbol: str, lookback_days: int) -> list[dict[str, str]]:
         login_result = bs.login()
         try:
             _raise_baostock_error(login_result, "login")
-            end = date.today()
+            end = shanghai_today()
             start = end - timedelta(days=max(lookback_days * 4, 30))
             query = bs.query_history_k_data_plus(
                 _baostock_symbol(symbol),
@@ -36,13 +48,18 @@ class BaoStockMarketProvider:
                 start_date=start.isoformat(),
                 end_date=end.isoformat(),
                 frequency="d",
-                adjustflag="3",
+                # Forward-adjusted, so period returns are not distorted by ex-dividend dates.
+                adjustflag="2",
             )
             _raise_baostock_error(query, "market query")
-            rows = _query_rows(query)
+            return _query_rows(query)
         finally:
             bs.logout()
 
+    @staticmethod
+    def _snapshot(
+        symbol: str, lookback_days: int, rows: list[dict[str, str]], path: Path
+    ) -> MarketSnapshot:
         rows.sort(key=lambda row: row["date"])
         window = rows[-lookback_days:]
         if not window:
@@ -69,10 +86,9 @@ class BaoStockMarketProvider:
             volume_ratio=volume / average_volume if average_volume else None,
             provider="baostock",
             source_url="https://www.baostock.com/",
-            fetched_at=datetime.now().isoformat(timespec="seconds"),
+            fetched_at=shanghai_now().isoformat(timespec="seconds"),
         )
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(asdict(snapshot), ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write_json(path, asdict(snapshot))
         return snapshot
 
 

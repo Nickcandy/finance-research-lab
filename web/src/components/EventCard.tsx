@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { RadarEvent } from "../types/radar";
 import { formatDateTime } from "../utils/format";
+import { useEventHref } from "../context/RunContext";
 import { ImpactBadge } from "./ImpactBadge";
 import { StatusBadge } from "./StatusBadge";
 
@@ -17,6 +18,7 @@ interface EventCardProps {
 }
 
 export function EventCard({ event }: EventCardProps) {
+  const eventHref = useEventHref();
   const verified = event.candidates.filter((candidate) => candidate.verification_status === "verified").length;
   const pending = event.candidates.filter((candidate) => candidate.verification_status === "unverified").length;
   return (
@@ -35,7 +37,7 @@ export function EventCard({ event }: EventCardProps) {
               <span>{event.report_count} 条报道</span>
             </div>
             <h2 className="mt-2 break-all text-[18px] font-semibold leading-7 tracking-[-0.02em] text-ink sm:text-xl">
-              <a href={`/events/${event.id}`} className="hover:text-brand">{event.title}</a>
+              <a href={eventHref(event.id)} className="hover:text-brand">{event.title}</a>
             </h2>
           </div>
         </div>

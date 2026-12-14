@@ -8,6 +8,7 @@ from .impact_scoring import (
     stock_impact_score,
     summarize_event_impact,
 )
+from .timeutil import shanghai_today
 from .models import ResearchReport, NewsTrace, StockImpact, ValidationTask, WatchlistItem
 
 
@@ -74,7 +75,7 @@ def _format_validation_tasks(tasks: tuple[ValidationTask, ...]) -> str:
 
 
 def render_research_report(report: ResearchReport, report_date: date | None = None) -> str:
-    report_date = report_date or date.today()
+    report_date = report_date or shanghai_today()
     chain = " -> ".join(report.value_chain.chain_steps)
     themes = " / ".join(report.event.themes) if report.event.themes else "待判断"
     key_facts = "\n".join(f"- {fact}" for fact in report.event.key_facts) or "- 待补充"
@@ -146,7 +147,7 @@ def render_research_report(report: ResearchReport, report_date: date | None = No
 
 
 def render_news_trace(trace: NewsTrace, report_date: date | None = None) -> str:
-    report_date = report_date or date.today()
+    report_date = report_date or shanghai_today()
     chain = " -> ".join(trace.value_chain)
     checks = "\n".join(f"- [ ] {point}" for point in trace.verification_points)
 

@@ -57,7 +57,7 @@ export function WatchlistPage() {
       <section className="mt-6 space-y-3" aria-label="当前观察池">
         {watchlist.data.map((item) => (
           <article key={item.symbol} className="flex items-start justify-between gap-4 rounded-xl border border-line bg-surface p-4">
-            <div className="min-w-0"><h2 className="font-semibold">{item.name} <span className="text-xs font-normal text-ink-muted">{item.symbol}</span></h2><p className="mt-1 text-xs text-ink-muted">{item.industry || item.market} · {item.themes.join(" / ") || "暂无主题"}</p>{item.thesis && <p className="mt-2 text-xs leading-5 text-ink-muted">{item.thesis}</p>}</div>
+            <div className="min-w-0"><h2 className="font-semibold"><a href={`/stocks/${encodeURIComponent(item.symbol)}`} className="hover:text-brand hover:underline">{item.name}</a> <span className="text-xs font-normal text-ink-muted">{item.symbol}</span></h2><p className="mt-1 text-xs text-ink-muted">{item.industry || item.market} · {item.themes.join(" / ") || "暂无主题"}</p>{item.thesis && <p className="mt-2 text-xs leading-5 text-ink-muted">{item.thesis}</p>}</div>
             <button type="button" disabled={remove.isPending} onClick={() => { if (window.confirm(`确认删除 ${item.name}（${item.symbol}）？`)) remove.mutate(item.symbol); }} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-risk/20 px-3 text-xs font-semibold text-risk disabled:opacity-50"><Trash2 className="size-3.5" />删除</button>
           </article>
         ))}

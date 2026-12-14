@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 import unicodedata
@@ -23,6 +24,9 @@ from .impact_scoring import (
 from .impact_assessment import FeatureScore, ImpactAssessment, SCORING_VERSION
 from .impact_horizon import DirectionalHorizons, ImpactHorizon
 from .models import MarketEvent, NewsItem, ResearchReport, StockImpact
+from .radar_history import archive_snapshot
+
+logger = logging.getLogger(__name__)
 
 SCHEMA_VERSION = "2.3"
 DISCLAIMER = "研究辅助，不构成投资建议。"
@@ -230,6 +234,10 @@ def write_daily_radar_snapshot(payload: dict[str, Any], path: str | Path) -> Pat
         os.replace(temporary_path, target)
     finally:
         temporary_path.unlink(missing_ok=True)
+    try:
+        archive_snapshot(payload, target)
+    except Exception:  # the latest snapshot is already written; history is best-effort
+        logger.exception("failed to archive radar snapshot %s", payload["run"].get("id"))
     return target
 
 
@@ -1267,7 +1275,11 @@ def _aggregate_candidate(
             ),
             "watchlist_hit": any(context.impact.watchlist_hit for context in contexts),
             "impact_direction": combine_impact_directions(directions),
-            "impact_score": round(sum(scores) / len(scores)) if scores else None,
+            "impact_score": (
+                round(sum(scores) / len(scores))
+                if scores and combine_impact_directions(directions) != "mixed"
+                else None
+            ),
             "confidence": strongest_confidence(context.impact.confidence for context in relevant),
             "news_links": _news_link_payload(
                 item for context in contexts for item in context.news_items

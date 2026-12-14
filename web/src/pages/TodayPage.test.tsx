@@ -10,6 +10,8 @@ function renderPage(path = "/today") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  // Login is covered separately; these tests exercise an open (no-password) server.
+  client.setQueryData(["auth-status"], { auth_required: false, authenticated: true });
   return render(
     <QueryClientProvider client={client}>
       <App />
@@ -32,8 +34,8 @@ describe("TodayPage", () => {
     expect(await screen.findByRole("heading", { name: "今日研究雷达" })).toBeInTheDocument();
     expect(screen.getAllByText("京东推出京麦 AI 经营中心，面向商家开放智能经营能力").length).toBeGreaterThan(0);
     expect(screen.getAllByText("宁德时代").length).toBeGreaterThan(0);
-    expect(screen.getByText("Watchlist 命中 2 个候选")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Watchlist 风险预警" })).toBeInTheDocument();
+    expect(screen.getByText("观察池命中 2 个候选")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "观察池风险预警" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "影响优先级" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "高影响待核验" })).toBeInTheDocument();
     expect(screen.getAllByText("正向 84").length).toBeGreaterThan(0);
@@ -236,12 +238,12 @@ describe("TodayPage", () => {
       "href",
       "https://example.com/stock-evidence",
     );
-    await user.click(within(row!).getByRole("button", { name: "加入待选池" }));
+    await user.click(within(row!).getByRole("button", { name: "加入观察池" }));
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/watchlist",
       expect.objectContaining({ method: "POST", body: JSON.stringify({ symbol: candidate.symbol }) }),
     );
-    expect(await within(row!).findByRole("button", { name: "已在待选池" })).toBeDisabled();
+    expect(await within(row!).findByRole("button", { name: "已在观察池" })).toBeDisabled();
   });
 });
 

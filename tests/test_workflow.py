@@ -442,3 +442,20 @@ class _EmptyCompanyProvider(_Provider):
 
     def financials(self, symbol):
         return ()
+
+
+def test_rule_candidates_are_labelled_by_actual_link_strength() -> None:
+    from types import SimpleNamespace
+
+    from finance_research_lab.workflow import _rule_impact_labels
+
+    def assessment(code: str):
+        features = SimpleNamespace(directness=SimpleNamespace(reason_codes=(code,)))
+        return SimpleNamespace(positive_features=features, negative_features=None)
+
+    assert _rule_impact_labels(assessment("directness:explicit_company")) == ("direct", "verified")
+    assert _rule_impact_labels(assessment("directness:one_hop_value_chain")) == (
+        "indirect",
+        "verified",
+    )
+    assert _rule_impact_labels(assessment("directness:theme_only")) == ("sentiment", "unverified")

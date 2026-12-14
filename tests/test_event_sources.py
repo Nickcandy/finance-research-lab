@@ -222,3 +222,32 @@ def test_ths_source_fails_at_page_limit_without_overwriting_snapshot(tmp_path) -
 
     assert calls == [1]
     assert path.read_text(encoding="utf-8") == "old snapshot"
+
+
+def test_ths_source_backfill_ignores_newer_cursor_and_keeps_newer_cache(tmp_path) -> None:
+    """Re-running an older window must not reuse a newer cache cursor (which used to stop
+    paging at page 1 and lose almost every item) nor overwrite the newer cache file."""
+
+    pages = {
+        1: [
+            _item("今天", "2026-07-15T11:00:00", "https://example.com/today"),
+            _item("昨天 A", "2026-07-14T11:00:00", "https://example.com/a"),
+            _item("昨天 B", "2026-07-14T09:00:00", "https://example.com/b"),
+        ],
+        2: [_item("前天", "2026-07-13T10:00:00", "https://example.com/old")],
+    }
+    source = ThsNewsSource(tmp_path, urlopen=_urlopen_for_pages(pages, []))
+    source.fetch(
+        datetime(2026, 7, 14, 12, tzinfo=SHANGHAI),
+        datetime(2026, 7, 15, 12, tzinfo=SHANGHAI),
+    )
+    newer_cache = (tmp_path / "2026-07-15.json").read_text(encoding="utf-8")
+
+    items = source.fetch(
+        datetime(2026, 7, 13, 12, tzinfo=SHANGHAI),
+        datetime(2026, 7, 14, 12, tzinfo=SHANGHAI),
+    )
+
+    assert [item.headline for item in items] == ["昨天 A", "昨天 B"]
+    assert (tmp_path / "2026-07-15.json").read_text(encoding="utf-8") == newer_cache
+    assert not list(tmp_path.glob("*.tmp"))

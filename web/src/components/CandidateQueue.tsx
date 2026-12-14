@@ -50,7 +50,7 @@ export function CandidateQueue({ groups }: CandidateQueueProps) {
       {groups.watchlist.length > 0 && (
         <div className="flex items-center gap-2 rounded-xl border border-info/15 bg-info-soft px-4 py-3 text-xs text-info">
           <Star className="size-4 fill-white" aria-hidden="true" />
-          Watchlist 命中 {groups.watchlist.length} 个候选
+          观察池命中 {groups.watchlist.length} 个候选
         </div>
       )}
       <CandidateGroup title="已校验候选" description="公司、财报与行情证据已形成闭环" candidates={groups.verified} status="verified" />

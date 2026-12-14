@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import codecs
+import ipaddress
+import re
+import socket
 from html.parser import HTMLParser
 from typing import Any, Callable
+from urllib.error import URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .models import NewsItem
 
@@ -14,8 +19,66 @@ MAX_BODY_CHARS = 50_000
 MIN_BODY_CHARS = 100
 
 
+_META_CHARSET_RE = re.compile(rb"""<meta[^>]+charset\s*=\s*["']?\s*([A-Za-z0-9_\-]+)""", re.I)
+
+
+def _assert_public_host(url: str) -> None:
+    """Refuse URLs that resolve to loopback, private, link-local or reserved addresses.
+
+    The fetcher takes user/LLM-provided URLs; without this a URL could reach services on the
+    machine itself or the internal network (SSRF), which matters once the app runs on a server.
+    """
+
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("News URL must use http or https")
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, parsed.port or None, proto=socket.IPPROTO_TCP)
+    except socket.gaierror as exc:
+        raise ValueError(f"cannot resolve news host {parsed.hostname}: {exc}") from exc
+    for info in infos:
+        address = ipaddress.ip_address(info[4][0])
+        if not address.is_global or address.is_multicast:
+            raise ValueError(f"News URL resolves to a non-public address: {parsed.hostname}")
+
+
+class _SafeRedirectHandler(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        try:
+            _assert_public_host(newurl)
+        except ValueError as exc:
+            raise URLError(str(exc)) from exc
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _default_urlopen(request: Request, timeout: int) -> Any:
-    return urlopen(request, timeout=timeout)
+    _assert_public_host(request.full_url)
+    return build_opener(_SafeRedirectHandler).open(request, timeout=timeout)
+
+
+def _decode_html(body: bytes, content_type: str) -> str:
+    """Decode using the HTTP charset, then <meta charset>, then GB18030 for Chinese pages."""
+
+    candidates: list[str] = []
+    header_match = re.search(r"charset=([A-Za-z0-9_\-]+)", content_type, re.I)
+    if header_match:
+        candidates.append(header_match.group(1))
+    meta_match = _META_CHARSET_RE.search(body[:4096])
+    if meta_match:
+        candidates.append(meta_match.group(1).decode("ascii", "ignore"))
+    candidates.extend(["utf-8", "gb18030"])
+    for name in candidates:
+        try:
+            codec = codecs.lookup(name).name
+        except LookupError:
+            continue
+        if codec in {"gb2312", "gbk"}:
+            codec = "gb18030"  # superset; pages labelled gb2312 often contain GBK characters
+        try:
+            return body.decode(codec)
+        except UnicodeDecodeError:
+            continue
+    return body.decode("utf-8", errors="replace")
 
 
 def fetch_news(
@@ -43,7 +106,7 @@ def fetch_news(
         raise ValueError("News page exceeds the 2 MB response limit")
 
     parser = _ArticleParser()
-    parser.feed(body.decode("utf-8", errors="replace"))
+    parser.feed(_decode_html(body, content_type))
     headline = parser.metadata.get("og:title") or parser.metadata.get("twitter:title")
     headline = _clean_text(headline or parser.title)
     article_body = "\n\n".join(parser.paragraphs).strip()[:MAX_BODY_CHARS]

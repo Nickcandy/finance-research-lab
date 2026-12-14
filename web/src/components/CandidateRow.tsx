@@ -4,6 +4,7 @@ import { ImpactBadge } from "./ImpactBadge";
 import { HorizonBadges, HorizonDetails } from "./ImpactHorizon";
 import { StatusBadge } from "./StatusBadge";
 import { StockActions } from "./StockActions";
+import { stockHref } from "../context/RunContext";
 
 interface CandidateRowProps {
   candidate: RadarCandidate | ScoredRadarCandidate;
@@ -36,8 +37,8 @@ export function CandidateRow({ candidate, compact = false }: CandidateRowProps) 
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-semibold text-ink">{candidate.name}</p>
-            {candidate.watchlist_hit && <Star className="size-3.5 fill-info-soft text-info" aria-label="Watchlist 命中" />}
+            <p className="text-sm font-semibold text-ink"><a href={stockHref(candidate.symbol)} className="hover:text-brand hover:underline" onClick={(event) => event.stopPropagation()}>{candidate.name}</a></p>
+            {candidate.watchlist_hit && <Star className="size-3.5 fill-info-soft text-info" aria-label="观察池命中" />}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-ink-muted">
             <span className="font-medium tabular-nums">{candidate.symbol}</span>

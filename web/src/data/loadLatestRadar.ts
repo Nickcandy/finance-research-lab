@@ -4,8 +4,16 @@ interface ApiError {
   message?: string;
 }
 
-export async function loadLatestRadar(): Promise<RadarSnapshot | null> {
-  const response = await fetch("/api/radars/latest", {
+export function loadLatestRadar(): Promise<RadarSnapshot | null> {
+  return loadRadar("latest");
+}
+
+/** Load the latest radar, or an archived one by run ID. */
+export async function loadRadar(runRef: string): Promise<RadarSnapshot | null> {
+  const url = runRef === "latest"
+    ? "/api/radars/latest"
+    : `/api/radars/history/${encodeURIComponent(runRef)}`;
+  const response = await fetch(url, {
     headers: { Accept: "application/json" },
     cache: "no-store",
   });

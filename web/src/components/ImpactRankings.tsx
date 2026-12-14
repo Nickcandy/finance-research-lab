@@ -1,6 +1,7 @@
 import { AlertTriangle, BarChart3, ShieldAlert } from "lucide-react";
 import type { CandidateGroups, RadarEvent, ScoredRadarCandidate } from "../types/radar";
 import { ImpactCandidate } from "./ImpactCandidate";
+import { useEventHref } from "../context/RunContext";
 
 interface ImpactRankingsProps {
   events: RadarEvent[];
@@ -15,6 +16,7 @@ const tierLabels = {
 };
 
 export function ImpactRankings({ events, groups }: ImpactRankingsProps) {
+  const eventHref = useEventHref();
   const candidates = uniqueCandidates([...groups.verified, ...groups.unverified])
     .filter((candidate) => candidate.score_status !== "insufficient_evidence" && Number.isFinite(candidate.positive_magnitude))
     .sort((left, right) => maxImpact(right) - maxImpact(left));
@@ -43,7 +45,7 @@ export function ImpactRankings({ events, groups }: ImpactRankingsProps) {
           {rankedEvents.slice(0, 5).map((event) => (
             <div key={event.id} className="border-b border-line py-3 last:border-0">
               <div className="flex items-start justify-between gap-3">
-                <a href={`/events/${event.id}`} className="text-sm font-semibold text-ink hover:text-brand">{event.title}</a>
+                <a href={eventHref(event.id)} className="text-sm font-semibold text-ink hover:text-brand">{event.title}</a>
                 <span className="font-semibold tabular-nums text-brand">{event.event_importance}</span>
               </div>
               <p className="mt-1 text-[11px] text-ink-muted">{tierLabels[event.analysis_tier]} · {event.importance_level}</p>
@@ -68,7 +70,7 @@ export function ImpactRankings({ events, groups }: ImpactRankingsProps) {
             ))}
         </RankingPanel>
 
-        <RankingPanel title="Watchlist 评分风险" risk>
+        <RankingPanel title="观察池评分风险" risk>
           {watchlistRisks.length === 0
             ? <EmptyText />
             : watchlistRisks.map((candidate) => (
@@ -96,7 +98,12 @@ function RankingPanel({ title, children, warning, risk }: { title: string; child
 }
 
 function uniqueCandidates(values: ScoredRadarCandidate[]) {
-  return [...new Map(values.map((candidate) => [candidate.symbol, candidate])).values()];
+  const bySymbol = new Map<string, ScoredRadarCandidate>();
+  for (const candidate of values) {
+    const current = bySymbol.get(candidate.symbol);
+    if (!current || maxImpact(candidate) > maxImpact(current)) bySymbol.set(candidate.symbol, candidate);
+  }
+  return [...bySymbol.values()];
 }
 
 function maxImpact(candidate: ScoredRadarCandidate) {

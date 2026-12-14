@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 
 from .impact_scoring import format_impact_score, impact_direction_label, stock_impact_score
+from .timeutil import shanghai_today
 from .models import ResearchReport, StockImpact, ValidationTask
 
 
@@ -10,7 +11,7 @@ def render_opportunity_radar(
     reports: list[ResearchReport],
     report_date: date | None = None,
 ) -> str:
-    report_date = report_date or date.today()
+    report_date = report_date or shanghai_today()
 
     return f"""# 今日投资机会雷达 {report_date.isoformat()}
 

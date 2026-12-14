@@ -192,7 +192,8 @@ def test_core_license_suspension_is_hard_risk() -> None:
     features = derive_event_rule_features((claim,), ())
 
     assert features.economic_scale.value == 95
-    assert features.hard_upgrade is True
+    assert features.hard_risk is True
+    assert features.hard_upgrade is False
 
 
 def test_capex_plan_without_timeline_caps_immediacy() -> None:

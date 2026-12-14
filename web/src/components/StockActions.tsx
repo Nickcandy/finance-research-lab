@@ -37,11 +37,11 @@ export function StockActions({ symbol, watchlistHit, newsLinks = [], compact = f
         type="button"
         disabled={added || mutation.isPending}
         onClick={() => mutation.mutate()}
-        aria-label={added ? "已在待选池" : mutation.isPending ? "加入中" : "加入待选池"}
+        aria-label={added ? "已在观察池" : mutation.isPending ? "加入中" : "加入观察池"}
         className="inline-flex items-center gap-1 rounded-md border border-brand/20 px-2 py-1 text-[11px] font-semibold text-brand disabled:cursor-default disabled:border-line disabled:text-ink-muted"
       >
         {added ? <Check className="size-3" /> : <Plus className="size-3" />}
-        {compact ? (added ? "已加入" : "待选") : (added ? "已在待选池" : mutation.isPending ? "加入中" : "加入待选池")}
+        {compact ? (added ? "已关注" : "关注") : (added ? "已在观察池" : mutation.isPending ? "加入中" : "加入观察池")}
       </button>
       {mutation.isError && <span className="text-[11px] text-risk">{mutation.error.message}</span>}
     </div>

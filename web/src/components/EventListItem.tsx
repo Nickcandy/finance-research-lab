@@ -1,6 +1,7 @@
 import { ArrowRight, CheckCircle2, CircleDashed, Clock3, XCircle } from "lucide-react";
 import type { RadarEventSummary } from "../types/radar";
 import { formatDateTime } from "../utils/format";
+import { useEventHref } from "../context/RunContext";
 import { StockActions } from "./StockActions";
 
 interface EventListItemProps {
@@ -18,6 +19,7 @@ const statusText = {
 } as const;
 
 export function EventListItem({ event, core }: EventListItemProps) {
+  const eventHref = useEventHref();
   const relatedStocks = event.related_stocks ?? [];
   const StatusIcon = event.analysis_status === "succeeded"
     ? CheckCircle2
@@ -54,7 +56,7 @@ export function EventListItem({ event, core }: EventListItemProps) {
             <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
               <StatusIcon className="size-3.5" />{statusText[event.analysis_status]}
             </span>
-            <a href={`/events/${event.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline">
+            <a href={eventHref(event.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline">
               {event.analysis_status === "not_started" ? "生成分析" : "查看详情"}<ArrowRight className="size-3.5" />
             </a>
           </div>

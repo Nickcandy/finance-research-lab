@@ -221,3 +221,24 @@ def test_unique_company_name_maps_claim_without_symbol() -> None:
     assert ledger.company_name == "中际旭创"
     assert ledger.verified is True
     assert ledger.confidence_features.identity_verification.value == 90
+
+
+def test_official_source_detection_cannot_be_spoofed_by_host_prefix() -> None:
+    from finance_research_lab.evidence_ledger import _source_identity
+    from finance_research_lab.models import NewsItem
+
+    def identity(url: str):
+        return _source_identity(
+            NewsItem(
+                headline="公告",
+                source="某网站",
+                url=url,
+                published_at="2026-07-24T08:00:00+08:00",
+                body="正文",
+            )
+        )
+
+    assert identity("https://www.sse.com.cn/disclosure/1.html").official
+    assert identity("https://www.miit.gov.cn/a.html").source_quality.value == 100
+    assert not identity("https://sse.com.cn.evil.io/fake.html").official
+    assert not identity("https://notgov.cn/a.html").official

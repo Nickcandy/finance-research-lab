@@ -12,24 +12,33 @@ import { ResearchCandidates } from "../components/ResearchCandidates";
 import { SummaryStrip } from "../components/SummaryStrip";
 import { ValidationTasks } from "../components/ValidationTasks";
 import { WatchlistAlerts } from "../components/WatchlistAlerts";
-import { loadLatestRadar } from "../data/loadLatestRadar";
+import { loadRadar } from "../data/loadLatestRadar";
+import { RunContext } from "../context/RunContext";
+import { formatFullDate } from "../utils/format";
 import {
   cancelDailyRadar,
   generateDailyRadar,
   loadCurrentRadar,
 } from "../data/generateDailyRadar";
 
-export function TodayPage() {
+interface TodayPageProps {
+  /** "latest" (default) or an archived run ID, which renders a read-only past radar. */
+  runRef?: string;
+}
+
+export function TodayPage({ runRef = "latest" }: TodayPageProps) {
+  const historical = runRef !== "latest";
   const [clock, setClock] = useState(() => Date.now());
   const query = useQuery({
-    queryKey: ["daily-radar-latest"],
-    queryFn: loadLatestRadar,
+    queryKey: historical ? ["daily-radar", runRef] : ["daily-radar-latest"],
+    queryFn: () => loadRadar(runRef),
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
   });
   const currentQuery = useQuery({
     queryKey: ["daily-radar-current"],
     queryFn: loadCurrentRadar,
+    enabled: !historical,
     retry: false,
     refetchInterval: (current) => {
       const status = current.state.data?.status;
@@ -70,7 +79,7 @@ export function TodayPage() {
     generationElapsed,
     generationError: generation.error?.message || currentQuery.error?.message,
   };
-  const progress = current ? (
+  const progress = current && !historical ? (
     <GenerationProgress
       state={current}
       onCancel={() => cancellation.mutate()}
@@ -82,6 +91,7 @@ export function TodayPage() {
 
   if (query.isPending) return <LoadingState />;
   if (query.isError) {
+    if (historical) return <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
     return (
       <>
         <ErrorState message={query.error.message} onRetry={() => void query.refetch()} {...generationProps} />
@@ -91,6 +101,9 @@ export function TodayPage() {
   }
 
   const radar = query.data;
+  if (historical && (radar === null || radar.events.length === 0)) {
+    return <ErrorState message="这份历史日报没有可展示的事件。" onRetry={() => { window.location.href = "/history"; }} />;
+  }
   if (radar === null || radar.events.length === 0) {
     return (
       <>
@@ -104,13 +117,27 @@ export function TodayPage() {
   );
 
   return (
+    <RunContext.Provider value={runRef}>
     <div className="mx-auto min-w-0 max-w-[1380px] overflow-x-hidden px-4 py-7 sm:px-7 lg:px-9 lg:py-10">
-      <RadarHeader
-        run={radar.run}
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isFetching}
-        {...generationProps}
-      />
+      {historical ? (
+        <header className="flex flex-col justify-between gap-3 rounded-xl border border-info/20 bg-info-soft px-5 py-4 sm:flex-row sm:items-center">
+          <div>
+            <p className="text-xs font-semibold tracking-[0.16em] text-info">HISTORY · 只读</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-ink">{formatFullDate(radar.run.window_end)} 的研究雷达</h1>
+          </div>
+          <div className="flex gap-3 text-sm font-semibold">
+            <a href="/history" className="text-info hover:underline">返回运行记录</a>
+            <a href="/today" className="text-brand hover:underline">查看最新</a>
+          </div>
+        </header>
+      ) : (
+        <RadarHeader
+          run={radar.run}
+          onRefresh={() => void query.refetch()}
+          refreshing={query.isFetching}
+          {...generationProps}
+        />
+      )}
       {progress}
 
       {radar.run.warnings.length > 0 && (
@@ -142,7 +169,7 @@ export function TodayPage() {
             <span className="hidden items-center gap-1 text-xs text-ink-muted sm:inline-flex">
               按独立来源与新鲜度排序<ArrowUpRight className="size-3.5" />
             </span>
-            <a href="/events" className="text-xs font-semibold text-brand hover:underline">查看全部 {radar.summary.total_event_count} 个事件</a>
+            <a href={historical ? `/events?run=${encodeURIComponent(runRef)}` : "/events"} className="text-xs font-semibold text-brand hover:underline">查看全部 {radar.summary.total_event_count} 个事件</a>
           </div>
           <div className="space-y-4">
             {attentionEvents.map((event) => <EventCard key={event.id} event={event} />)}
@@ -171,5 +198,6 @@ export function TodayPage() {
         <p>Finance Research Lab · Evidence before narrative</p>
       </footer>
     </div>
+    </RunContext.Provider>
   );
 }

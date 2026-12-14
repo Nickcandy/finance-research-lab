@@ -65,10 +65,10 @@ export function EmptyState({ onGenerate, generating = false, generationElapsed =
       <section className="w-full rounded-2xl border border-line bg-surface p-7 text-center shadow-panel sm:p-10">
         <div className="mx-auto grid size-12 place-items-center rounded-full bg-brand-soft text-brand"><FileSearch className="size-5" /></div>
         <h1 className="mt-5 text-xl font-semibold">还没有可展示的日报</h1>
-        <p className="mt-2 text-sm leading-6 text-ink-muted">先在终端生成最近 24 小时的研究结果，然后刷新这个页面。</p>
-        <div className="mt-6 flex items-start gap-3 rounded-xl bg-sidebar p-4 text-left text-xs leading-5 text-sidebar-muted">
+        <p className="mt-2 text-sm leading-6 text-ink-muted">点击下方按钮，抓取最近 24 小时新闻并生成研究雷达（通常需要几分钟）。也可以在终端运行：</p>
+        <div className="mt-4 flex items-start gap-3 rounded-xl bg-sidebar p-4 text-left text-xs leading-5 text-sidebar-muted">
           <TerminalSquare className="mt-0.5 size-4 shrink-0 text-white" />
-          <code className="break-all">.venv/bin/finance-lab daily-radar --output reports/daily-radar.md</code>
+          <code className="break-all">finance-lab daily-radar --output reports/daily-radar.md --json-output reports/daily-radar.json</code>
         </div>
         {onGenerate && (
           <div className="mt-6 flex justify-center">

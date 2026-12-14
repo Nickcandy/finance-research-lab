@@ -26,7 +26,7 @@ interface StatusBadgeProps {
 
 export function StatusBadge({ status, watchlist = false }: StatusBadgeProps) {
   const Icon = watchlist ? Star : icons[status];
-  const label = watchlist ? "Watchlist" : labels[status];
+  const label = watchlist ? "观察池" : labels[status];
   const color = watchlist ? "border-info/20 bg-info-soft text-info" : styles[status];
   return (
     <span

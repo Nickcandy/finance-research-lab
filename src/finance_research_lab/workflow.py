@@ -802,12 +802,13 @@ def _build_rule_report(
                 for feature_ref in score.evidence_refs
             )
         )
+        impact_type, verification_status = _rule_impact_labels(assessment)
         impacts.append(
             StockImpact(
                 symbol=company.symbol,
                 name=company.name,
                 market=company.market,
-                impact_type="direct",
+                impact_type=impact_type,
                 impact_strength=strength,
                 themes=company.themes,
                 reasoning="；".join(assessment.reason_codes),
@@ -817,7 +818,7 @@ def _build_rule_report(
                     if assessment.direction == "mixed"
                     else ()
                 ),
-                verification_status="verified",
+                verification_status=verification_status,
                 verification_source=(
                     "local A-share universe and deterministic evidence ledger"
                 ),
@@ -839,6 +840,41 @@ def _build_rule_report(
         stage="待判断",
         action_state="待判断",
     )
+
+
+_DIRECT_LINKS = {
+    "directness:official_announcement",
+    "directness:official_policy",
+    "directness:explicit_company",
+}
+_INDIRECT_LINKS = {
+    "directness:same_value_chain_node",
+    "directness:one_hop_value_chain",
+    "directness:multi_hop_value_chain",
+}
+
+
+def _rule_impact_labels(assessment: ImpactAssessment) -> tuple[str, str]:
+    """Label a rule-based candidate by how it is actually linked to the event.
+
+    Previously every rule candidate was reported as a "direct", "verified" impact, even when
+    the only link was a shared theme, which also skipped the indirect/sentiment penalty in
+    `stock_impact_score`.
+    """
+
+    codes = {
+        code
+        for features in (assessment.positive_features, assessment.negative_features)
+        if features is not None
+        for code in features.directness.reason_codes
+    }
+    if codes & _DIRECT_LINKS:
+        return "direct", "verified"
+    if codes & _INDIRECT_LINKS:
+        return "indirect", "verified"
+    if "directness:theme_only" in codes:
+        return "sentiment", "unverified"
+    return "sentiment", "unverified"
 
 
 def _apply_event_brief(

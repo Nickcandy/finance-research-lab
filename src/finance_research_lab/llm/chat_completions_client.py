@@ -157,6 +157,8 @@ class ChatCompletionsClient:
         temperature: float = 0.2,
         timeout: int | None = None,
         scope_id: str = "",
+        tool_choice: str = "auto",
+        operation: str = "evidence_tools",
     ) -> LLMResponse:
         """Request one OpenAI-compatible tool-calling turn."""
 
@@ -166,7 +168,7 @@ class ChatCompletionsClient:
             "model": self.model,
             "messages": messages,
             "tools": tools,
-            "tool_choice": "auto",
+            "tool_choice": tool_choice,
             "temperature": temperature,
         }
         request = Request(
@@ -186,14 +188,14 @@ class ChatCompletionsClient:
             OSError,
             json.JSONDecodeError,
         ) as exc:
-            self._record_failure("evidence_tools", scope_id, "transport_error")
+            self._record_failure(operation, scope_id, "transport_error")
             raise RuntimeError(f"LLM tool request failed: {exc}") from exc
         usage_tokens = _usage(payload)
         try:
             message = _response_message(payload)
         except RuntimeError as exc:
             self._record_failure(
-                "evidence_tools",
+                operation,
                 scope_id,
                 "invalid_response",
                 model=_response_model(payload, self.model),
@@ -202,7 +204,7 @@ class ChatCompletionsClient:
             raise RuntimeError(f"LLM tool response was invalid: {exc}") from exc
         if message.get("refusal"):
             self._record_failure(
-                "evidence_tools",
+                operation,
                 scope_id,
                 "provider_refusal",
                 model=_response_model(payload, self.model),
@@ -219,7 +221,7 @@ class ChatCompletionsClient:
             cache_miss_input_tokens=cache_miss_tokens,
             raw=message,
         )
-        self._record_success("evidence_tools", scope_id, result)
+        self._record_success(operation, scope_id, result)
         return result
 
     def _record_success(

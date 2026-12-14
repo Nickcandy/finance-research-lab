@@ -1,7 +1,11 @@
 import type { EventAnalysisResponse } from "../types/radar";
 
-export async function loadEventAnalysis(eventId: string): Promise<EventAnalysisResponse | null> {
-  const response = await fetch(`/api/radars/latest/events/${eventId}/analysis`, {
+export function eventAnalysisUrl(eventId: string, runRef = "latest", kind: "analysis" | "report" = "analysis"): string {
+  return `/api/radars/${encodeURIComponent(runRef)}/events/${eventId}/${kind}`;
+}
+
+export async function loadEventAnalysis(eventId: string, runRef = "latest"): Promise<EventAnalysisResponse | null> {
+  const response = await fetch(eventAnalysisUrl(eventId, runRef), {
     headers: { Accept: "application/json" },
     cache: "no-store",
   });
@@ -9,8 +13,8 @@ export async function loadEventAnalysis(eventId: string): Promise<EventAnalysisR
   return readAnalysisResponse(response);
 }
 
-export async function startEventAnalysis(eventId: string): Promise<EventAnalysisResponse> {
-  const response = await fetch(`/api/radars/latest/events/${eventId}/analysis`, {
+export async function startEventAnalysis(eventId: string, runRef = "latest"): Promise<EventAnalysisResponse> {
+  const response = await fetch(eventAnalysisUrl(eventId, runRef), {
     method: "POST",
     headers: { Accept: "application/json" },
   });

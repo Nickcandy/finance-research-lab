@@ -7,7 +7,8 @@ from typing import Protocol
 
 from .models import MarketSnapshot
 
-MARKET_CACHE_TTL_SECONDS = 24 * 60 * 60
+# Short enough that a bar cached mid-session is refreshed after the 15:00 close.
+MARKET_CACHE_TTL_SECONDS = 4 * 60 * 60
 logger = logging.getLogger(__name__)
 
 

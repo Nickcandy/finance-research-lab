@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 from time import sleep
 
@@ -11,6 +12,7 @@ from .company_profiles import sync_company_profiles
 from .market_evidence import FallbackMarketProvider
 from .llm.chat_completions_client import ChatCompletionsClient
 from .llm.usage import LLMUsageSession, format_usage_line
+from .watchlist_store import DEFAULT_WATCHLIST_PATH, ensure_watchlist
 from .web_api import AnalysisConfig, serve
 from .workflow import (
     run_daily_radar_workflow,
@@ -105,6 +107,9 @@ def serve_cmd(args: argparse.Namespace) -> int:
         args.host,
         args.port,
         args.snapshot,
+        static_dir=args.static_dir,
+        schedule=args.schedule,
+        schedule_weekdays_only=args.schedule_weekdays_only,
         analysis_config=AnalysisConfig(
             watchlist_path=args.watchlist,
             a_share_universe_path=args.a_share_universe,
@@ -188,7 +193,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     trace = subparsers.add_parser("trace-news", help="Generate a Markdown news-trace report")
     trace.add_argument("--url", required=True, help="Static HTML news article URL")
-    trace.add_argument("--watchlist", default="data/watchlist.example.csv", help="CSV watchlist path")
+    trace.add_argument("--watchlist", default=DEFAULT_WATCHLIST_PATH, help="CSV watchlist path")
     trace.add_argument(
         "--a-share-universe",
         default="data/a_share_universe.example.csv",
@@ -199,7 +204,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     radar = subparsers.add_parser("radar", help="Generate a daily opportunity radar report")
     radar.add_argument("--urls", nargs="+", required=True, help="Static HTML news article URLs")
-    radar.add_argument("--watchlist", default="data/watchlist.example.csv", help="CSV watchlist path")
+    radar.add_argument("--watchlist", default=DEFAULT_WATCHLIST_PATH, help="CSV watchlist path")
     radar.add_argument(
         "--a-share-universe",
         default="data/a_share_universe.example.csv",
@@ -229,7 +234,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     daily_radar.add_argument(
         "--watchlist",
-        default="data/watchlist.example.csv",
+        default=DEFAULT_WATCHLIST_PATH,
         help="CSV watchlist context path",
     )
     daily_radar.add_argument(
@@ -264,7 +269,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     web.add_argument(
         "--watchlist",
-        default="data/watchlist.example.csv",
+        default=DEFAULT_WATCHLIST_PATH,
         help="CSV watchlist context path for event analysis",
     )
     web.add_argument(
@@ -282,11 +287,26 @@ def build_parser() -> argparse.ArgumentParser:
         default="data/baostock_cache",
         help="BaoStock market cache path for event analysis",
     )
+    web.add_argument(
+        "--static-dir",
+        default=None,
+        help="Serve the built frontend (e.g. web/dist) from this server, so no Vite is needed",
+    )
+    web.add_argument(
+        "--schedule",
+        default=None,
+        help='Auto-generate the radar at these Asia/Shanghai times, e.g. "08:30,20:00"',
+    )
+    web.add_argument(
+        "--schedule-weekdays-only",
+        action="store_true",
+        help="Only run the schedule Monday to Friday",
+    )
     web.set_defaults(func=serve_cmd)
 
     agent = subparsers.add_parser("research-agent", help="Generate a task/evidence Agent report")
     agent.add_argument("--url", required=True, help="Static HTML news article URL")
-    agent.add_argument("--watchlist", default="data/watchlist.example.csv", help="CSV watchlist path")
+    agent.add_argument("--watchlist", default=DEFAULT_WATCHLIST_PATH, help="CSV watchlist path")
     agent.add_argument(
         "--a-share-universe",
         default="data/a_share_universe.example.csv",
@@ -354,6 +374,13 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    watchlist = getattr(args, "watchlist", None)
+    if watchlist:
+        ensure_watchlist(watchlist)
     return args.func(args)
 
 

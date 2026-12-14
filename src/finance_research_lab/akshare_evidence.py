@@ -1,13 +1,19 @@
 from __future__ import annotations
 
-import json
 from dataclasses import asdict
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 from .market_evidence import is_fresh_cache
 from .models import CompanyAnnouncement, FinancialSnapshot, MarketSnapshot
+from .timeutil import atomic_write_json, read_json_or_none, shanghai_now, shanghai_today
+
+# Announcements for a window ending today keep arriving (most are filed in the evening),
+# so that cache must expire; windows fully in the past never change.
+OPEN_WINDOW_ANNOUNCEMENT_TTL_SECONDS = 2 * 60 * 60
+# Financial statements change only when a new report is filed.
+FINANCIALS_TTL_SECONDS = 7 * 24 * 60 * 60
 
 
 class AkShareEvidenceProvider:
@@ -16,14 +22,20 @@ class AkShareEvidenceProvider:
     def __init__(self, cache_dir: str | Path = "data/akshare_cache", refresh: bool = False) -> None:
         self.cache_dir = Path(cache_dir)
         self.refresh = refresh
-        self.fetched_at = datetime.now().isoformat(timespec="seconds")
+        self.fetched_at = shanghai_now().isoformat(timespec="seconds")
 
     def announcements(self, symbol: str, start_date: str = "", end_date: str = "") -> tuple[CompanyAnnouncement, ...]:
-        end = end_date or date.today().isoformat()
-        start = start_date or (date.today() - timedelta(days=30)).isoformat()
+        today = shanghai_today()
+        end = end_date or today.isoformat()
+        start = start_date or (today - timedelta(days=30)).isoformat()
         path = self._path(f"announcements-{start}-{end}", symbol)
         cached = self._read(path)
-        if cached is not None and not self.refresh:
+        window_open = end >= today.isoformat()
+        if (
+            cached is not None
+            and not self.refresh
+            and (not window_open or is_fresh_cache(path, OPEN_WINDOW_ANNOUNCEMENT_TTL_SECONDS))
+        ):
             return tuple(CompanyAnnouncement(**item) for item in cached)
 
         ak = _akshare()
@@ -57,7 +69,7 @@ class AkShareEvidenceProvider:
     def financials(self, symbol: str) -> tuple[FinancialSnapshot, ...]:
         path = self._path("financials", symbol)
         cached = self._read(path)
-        if cached is not None and not self.refresh:
+        if cached is not None and not self.refresh and is_fresh_cache(path, FINANCIALS_TTL_SECONDS):
             return tuple(FinancialSnapshot(**item) for item in cached)
 
         ak = _akshare()
@@ -93,15 +105,17 @@ class AkShareEvidenceProvider:
 
     def market(self, symbol: str, lookback_days: int) -> MarketSnapshot:
         path = self._path(f"market-{lookback_days}", symbol)
-        if not self.refresh and is_fresh_cache(path):
-            return MarketSnapshot(**self._read(path))
+        cached = self._read(path) if not self.refresh and is_fresh_cache(path) else None
+        if isinstance(cached, dict):
+            return MarketSnapshot(**cached)
 
         ak = _akshare()
-        start = (date.today() - timedelta(days=max(lookback_days * 4, 30))).strftime("%Y%m%d")
-        end = date.today().strftime("%Y%m%d")
+        today = shanghai_today()
+        start = (today - timedelta(days=max(lookback_days * 4, 30))).strftime("%Y%m%d")
+        end = today.strftime("%Y%m%d")
         rows = _records(
             ak.stock_zh_a_hist(
-                symbol=_plain_symbol(symbol), period="daily", start_date=start, end_date=end, adjust=""
+                symbol=_plain_symbol(symbol), period="daily", start_date=start, end_date=end, adjust="qfq"
             )
         )
         rows.sort(key=lambda row: _text(row, "日期"))
@@ -139,17 +153,14 @@ class AkShareEvidenceProvider:
         return self.cache_dir / kind / f"{symbol.replace('.', '_')}.json"
 
     def _read(self, path: Path) -> Any | None:
-        if not path.exists():
-            return None
-        return json.loads(path.read_text(encoding="utf-8"))
+        return read_json_or_none(path)
 
     def _write(self, path: Path, value: Any) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
         if isinstance(value, tuple):
             data = [asdict(item) for item in value]
         else:
             data = asdict(value)
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write_json(path, data)
 
 
 def _akshare() -> Any:

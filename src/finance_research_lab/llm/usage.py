@@ -63,6 +63,10 @@ class LLMUsageSummary:
         )
 
 
+_INIT_LOCK = threading.Lock()
+_INITIALIZED_STORES: set[str] = set()
+
+
 class LLMUsageSession:
     """Persist and summarize LLM usage for one workflow run."""
 
@@ -183,6 +187,19 @@ class LLMUsageSession:
             return tuple(self._warnings)
 
     def _initialize(self) -> bool:
+        # Switching to WAL needs an exclusive lock and does not honour the busy timeout, so
+        # sessions created at the same moment (parallel analyses, agent runs) could fail here
+        # and silently stop recording. Initialise each store once per process, serially.
+        key = str(self.store_path.resolve())
+        with _INIT_LOCK:
+            if key in _INITIALIZED_STORES and self.store_path.exists():
+                return True
+            ok = self._create_schema()
+            if ok:
+                _INITIALIZED_STORES.add(key)
+            return ok
+
+    def _create_schema(self) -> bool:
         try:
             self.store_path.parent.mkdir(parents=True, exist_ok=True)
             with self._connect() as connection:
@@ -397,3 +414,56 @@ def _config_value(key: str, env_path: str | Path) -> str:
         if current_key.strip() == key:
             return current_value.strip().strip('"').strip("'")
     return ""
+
+
+def usage_store_path(env_path: str | Path = ".env") -> Path:
+    return Path(_config_value("LLM_USAGE_STORE", env_path) or DEFAULT_LLM_USAGE_STORE)
+
+
+def daily_usage_report(store_path: str | Path, *, days: int = 30) -> list[dict[str, object]]:
+    """Per-day LLM call counts, tokens and priced cost (CNY), newest day first.
+
+    Read-only: returns an empty list when the ledger does not exist yet.
+    """
+
+    path = Path(store_path)
+    if not path.is_file():
+        return []
+    try:
+        connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    except sqlite3.Error:
+        return []
+    try:
+        rows = connection.execute(
+            """
+            SELECT
+                usage_date,
+                COUNT(*),
+                COALESCE(SUM(input_tokens), 0),
+                COALESCE(SUM(output_tokens), 0),
+                COALESCE(SUM(cost_nano_cny), 0),
+                COALESCE(SUM(CASE WHEN cost_nano_cny IS NULL THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0)
+            FROM llm_calls
+            GROUP BY usage_date
+            ORDER BY usage_date DESC
+            LIMIT ?
+            """,
+            (max(1, days),),
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    finally:
+        connection.close()
+    return [
+        {
+            "date": row[0],
+            "call_count": int(row[1]),
+            "input_tokens": int(row[2]),
+            "output_tokens": int(row[3]),
+            "cost_cny": float(Decimal(int(row[4])) / NANO_CNY),
+            "unpriced_calls": int(row[5]),
+            "failed_calls": int(row[6]),
+        }
+        for row in rows
+    ]

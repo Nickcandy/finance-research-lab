@@ -10,6 +10,13 @@ def isolate_llm_usage_store(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("LLM_USAGE_STORE", str(tmp_path / "usage.sqlite3"))
 
 
+
+@pytest.fixture(autouse=True)
+def _no_watchlist_seeding(monkeypatch):
+    """main() copies the example watchlist on first use; keep tests off the real data dir."""
+
+    monkeypatch.setattr(cli, "ensure_watchlist", lambda path: path)
+
 def test_trace_news_cli_requires_url() -> None:
     parser = build_parser()
 
@@ -50,7 +57,7 @@ def test_radar_cli_accepts_multiple_urls_with_defaults() -> None:
     args = parser.parse_args(["radar", "--urls", "https://news.example.com/one", "https://news.example.com/two"])
 
     assert args.urls == ["https://news.example.com/one", "https://news.example.com/two"]
-    assert args.watchlist == "data/watchlist.example.csv"
+    assert args.watchlist == "data/watchlist.csv"
     assert args.a_share_universe == "data/a_share_universe.example.csv"
     assert args.output == "reports/opportunity-radar.md"
 
@@ -64,7 +71,7 @@ def test_daily_radar_cli_has_event_driven_defaults_without_url() -> None:
     assert args.event_cache == "data/event_cache/ths"
     assert args.output == "reports/daily-radar.md"
     assert args.json_output == "reports/daily-radar.json"
-    assert args.watchlist == "data/watchlist.example.csv"
+    assert args.watchlist == "data/watchlist.csv"
     assert args.a_share_universe == "data/a_share_universe.csv"
     assert args.evidence_cache == "data/akshare_cache"
     assert args.market_cache == "data/baostock_cache"
@@ -91,7 +98,7 @@ def test_daily_radar_cli_forwards_options_and_prints_output(monkeypatch, tmp_pat
         "event_cache_path": str(cache),
         "output_path": str(output),
         "json_output_path": "reports/daily-radar.json",
-        "watchlist_path": "data/watchlist.example.csv",
+        "watchlist_path": "data/watchlist.csv",
         "a_share_universe_path": "data/a_share_universe.csv",
         "evidence_cache_path": "data/akshare_cache",
         "market_cache_path": "data/baostock_cache",
@@ -141,12 +148,13 @@ def test_serve_cli_has_local_read_only_defaults() -> None:
 def test_serve_cli_forwards_custom_server_options(monkeypatch) -> None:
     captured = {}
 
-    def fake_serve(host, port, snapshot_path, *, analysis_config):
+    def fake_serve(host, port, snapshot_path, *, analysis_config, **options):
         captured.update(
             host=host,
             port=port,
             snapshot_path=snapshot_path,
             analysis_config=analysis_config,
+            options=options,
         )
 
     monkeypatch.setattr(cli, "serve", fake_serve)
@@ -159,9 +167,16 @@ def test_serve_cli_forwards_custom_server_options(monkeypatch) -> None:
             "--a-share-universe", "tmp/universe.csv",
             "--evidence-cache", "tmp/evidence",
             "--market-cache", "tmp/market",
+            "--static-dir", "web/dist",
+            "--schedule", "08:30,20:00",
         ]
     ) == 0
     assert captured == {
+        "options": {
+            "static_dir": "web/dist",
+            "schedule": "08:30,20:00",
+            "schedule_weekdays_only": False,
+        },
         "host": "127.0.0.2",
         "port": 8123,
         "snapshot_path": "tmp/radar.json",
@@ -180,7 +195,7 @@ def test_research_agent_cli_requires_url() -> None:
     args = parser.parse_args(["research-agent", "--url", "https://news.example.com/article"])
 
     assert args.url == "https://news.example.com/article"
-    assert args.watchlist == "data/watchlist.example.csv"
+    assert args.watchlist == "data/watchlist.csv"
     assert args.a_share_universe == "data/a_share_universe.example.csv"
     assert args.output == "reports/agent-report.md"
     assert args.evidence_cache == "data/akshare_cache"

@@ -64,3 +64,29 @@ def test_fetch_news_rejects_incomplete_article() -> None:
         assert "body is too short" in str(exc)
     else:
         raise AssertionError("expected incomplete article to fail")
+
+
+def test_fetch_news_decodes_gbk_pages_using_meta_charset() -> None:
+    text = "这是一篇关于光模块订单的新闻，" * 10
+    html = (
+        '<html><head><meta charset="gb2312"><title>光模块订单</title></head>'
+        f"<body><p>{text}</p></body></html>"
+    )
+
+    class GbkResponse(FakeHTMLResponse):
+        def __init__(self) -> None:
+            super().__init__("", content_type="text/html")
+            self.body = html.encode("gbk")
+
+    news = fetch_news("https://news.example.com/a", urlopen=lambda request, timeout: GbkResponse())
+
+    assert news.headline == "光模块订单"
+    assert "光模块订单的新闻" in news.body
+
+
+def test_default_fetcher_refuses_internal_addresses() -> None:
+    import pytest
+
+    for url in ("http://127.0.0.1/x", "http://10.0.0.8/x", "http://169.254.169.254/latest"):
+        with pytest.raises(ValueError, match="non-public"):
+            fetch_news(url)

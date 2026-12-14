@@ -24,12 +24,18 @@ _RELIABLE_MEDIA = {
     "财联社",
 }
 _OFFICIAL_HOST_MARKERS = (
-    ".gov.cn",
+    "gov.cn",
     "cninfo.com.cn",
     "sse.com.cn",
     "szse.cn",
     "bse.cn",
 )
+
+
+def _host_matches(host: str, domain: str) -> bool:
+    """Match on a label boundary: `sse.com.cn.evil.io` must not count as `sse.com.cn`."""
+
+    return host == domain or host.endswith("." + domain)
 
 
 @dataclass(frozen=True)
@@ -125,9 +131,9 @@ def build_evidence_ledgers(
 
 
 def _source_identity(item: NewsItem) -> SourceIdentity:
-    host = urlsplit(item.url).netloc.casefold()
-    official_host = any(marker in host for marker in _OFFICIAL_HOST_MARKERS)
-    if item.source_type == "policy" or (official_host and ".gov.cn" in host):
+    host = (urlsplit(item.url).hostname or "").casefold().rstrip(".")
+    official_host = any(_host_matches(host, marker) for marker in _OFFICIAL_HOST_MARKERS)
+    if item.source_type == "policy" or _host_matches(host, "gov.cn"):
         value = 100
         reason = "source:government_or_regulator"
         official = True

@@ -27,6 +27,7 @@ class EventRuleFeatures:
     economic_scale: FeatureScore
     immediacy: FeatureScore
     hard_upgrade: bool = False
+    hard_risk: bool = False
 
 
 @dataclass(frozen=True)
@@ -70,11 +71,12 @@ def derive_event_rule_features(
         economic_scale = _generic_scale(claims)
     immediacy = _immediacy(claims, kind)
     text = _claim_text(claims)
-    hard_upgrade = any(
+    # A change of control forces a review regardless of direction ("upgrade" of priority);
+    # the rest are existential risks and are reported as such (critical:hard_risk).
+    hard_upgrade = any(marker in text for marker in ("控制权变更", "实际控制人发生变更"))
+    hard_risk = any(
         marker in text
         for marker in (
-            "控制权变更",
-            "实际控制人发生变更",
             "核心经营资质被暂停",
             "核心资质暂停",
             "主要工厂停产",
@@ -82,7 +84,7 @@ def derive_event_rule_features(
             "重大偿付风险",
         )
     )
-    return EventRuleFeatures(economic_scale, immediacy, hard_upgrade)
+    return EventRuleFeatures(economic_scale, immediacy, hard_upgrade, hard_risk)
 
 
 def build_impact_assessments(
@@ -196,6 +198,7 @@ def build_impact_assessments(
                 official_major_announcement=official_announcement,
                 watchlist_hit=ledger.watchlist_hit,
                 hard_upgrade=positive_rule.hard_upgrade or negative_rule.hard_upgrade,
+                hard_risk=positive_rule.hard_risk or negative_rule.hard_risk,
                 verified_a_share_relation=ledger.verified,
                 corroborated_by_high_quality_sources=len(high_quality_origins) >= 2,
                 not_applicable=all(

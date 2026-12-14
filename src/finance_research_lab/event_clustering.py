@@ -67,6 +67,7 @@ def cluster_market_events(items: Iterable[NewsItem]) -> tuple[MarketEvent, ...]:
         return ()
 
     parents = list(range(len(prepared)))
+    members: dict[int, list[int]] = {index: [index] for index in range(len(prepared))}
 
     def find(index: int) -> int:
         while parents[index] != index:
@@ -77,8 +78,22 @@ def cluster_market_events(items: Iterable[NewsItem]) -> tuple[MarketEvent, ...]:
     def union(first: int, second: int) -> None:
         first_root = find(first)
         second_root = find(second)
-        if first_root != second_root:
-            parents[max(first_root, second_root)] = min(first_root, second_root)
+        if first_root == second_root:
+            return
+        same_url = bool(prepared[first].item.url) and (
+            prepared[first].item.url == prepared[second].item.url
+        )
+        # Matching is pairwise, so without this check A~B and B~C would merge A and C even
+        # when A and C conflict (different company, direction or batch number).
+        if not same_url and any(
+            _conflicts(prepared[left], prepared[right])
+            for left in members[first_root]
+            for right in members[second_root]
+        ):
+            return
+        root, child = min(first_root, second_root), max(first_root, second_root)
+        parents[child] = root
+        members[root].extend(members.pop(child))
 
     for first in range(len(prepared)):
         for second in range(first + 1, len(prepared)):

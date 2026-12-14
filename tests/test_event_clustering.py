@@ -264,3 +264,30 @@ def test_rank_rejects_invalid_events_and_limit() -> None:
         rank_hot_events((MarketEvent("坏时间", (_news("坏时间", "bad"),)),))
     with pytest.raises(ValueError, match="limit"):
         rank_hot_events((), limit=0)
+
+
+def test_clustering_does_not_chain_conflicting_items_through_a_bridge() -> None:
+    from finance_research_lab.event_clustering import cluster_market_events
+    from finance_research_lab.models import NewsItem
+
+    shared_body = "公司公告获得大额海外订单，金额约占上年营收三成。"
+
+    def item(headline: str, minute: int) -> NewsItem:
+        return NewsItem(
+            headline=headline,
+            source="同花顺财经直播",
+            url=f"https://example.com/{minute}",
+            published_at=f"2026-07-16T10:{minute:02d}:00+08:00",
+            body=shared_body,
+        )
+
+    # Different subjects conflict; the subject-less bridge matches both by body.
+    first = item("中际旭创：获大额海外订单", 1)
+    bridge = item("获大额海外订单", 2)
+    second = item("新易盛：获大额海外订单", 3)
+
+    events = cluster_market_events([first, bridge, second])
+
+    for event in events:
+        headlines = {news.headline for news in event.items}
+        assert not {first.headline, second.headline} <= headlines

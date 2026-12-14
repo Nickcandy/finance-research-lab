@@ -8,6 +8,7 @@ from typing import Any
 from .agent_models import ToolResult
 from .agents.tools import ToolRegistry
 from .llm.chat_completions_client import ChatCompletionsClient
+from .timeutil import shanghai_today
 from .models import NewsItem, ResearchReport
 
 MAX_TOOL_ROUNDS = 3
@@ -164,7 +165,8 @@ def _valid_announcement_range(start: Any, end: Any) -> bool:
         end_date = date.fromisoformat(end)
     except (TypeError, ValueError):
         return False
-    return date.today() - timedelta(days=90) <= start_date <= end_date <= date.today()
+    today = shanghai_today()
+    return today - timedelta(days=90) <= start_date <= end_date <= today
 
 
 def _json_value(output: Any, error: str) -> Any:

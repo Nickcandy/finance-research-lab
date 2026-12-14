@@ -71,7 +71,7 @@ def test_baostock_provider_maps_market_data_and_uses_fresh_cache(tmp_path, monke
 
     assert bs.query_calls[0][0] == "sz.300308"
     assert bs.query_calls[0][2]["frequency"] == "d"
-    assert bs.query_calls[0][2]["adjustflag"] == "3"
+    assert bs.query_calls[0][2]["adjustflag"] == "2"
     assert snapshot.close == 104
     assert snapshot.period_return_pct == 4
     assert snapshot.volume_ratio == 2

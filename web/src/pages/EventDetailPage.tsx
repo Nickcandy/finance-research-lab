@@ -3,22 +3,25 @@ import { ArrowLeft, ExternalLink, FileText, LoaderCircle } from "lucide-react";
 import { CandidateRow } from "../components/CandidateRow";
 import { EventCard } from "../components/EventCard";
 import { ErrorState, LoadingState } from "../components/PageState";
-import { loadEventAnalysis, startEventAnalysis } from "../data/eventAnalysis";
-import { loadLatestRadar } from "../data/loadLatestRadar";
+import { eventAnalysisUrl, loadEventAnalysis, startEventAnalysis } from "../data/eventAnalysis";
+import { loadRadar } from "../data/loadLatestRadar";
+import { RunContext } from "../context/RunContext";
 import { formatDateTime } from "../utils/format";
 
 interface EventDetailPageProps {
   eventId: string;
+  runRef?: string;
 }
 
-export function EventDetailPage({ eventId }: EventDetailPageProps) {
+export function EventDetailPage({ eventId, runRef = "latest" }: EventDetailPageProps) {
   const client = useQueryClient();
-  const radarQuery = useQuery({ queryKey: ["daily-radar-latest"], queryFn: loadLatestRadar });
+  const radarKey = runRef === "latest" ? ["daily-radar-latest"] : ["daily-radar", runRef];
+  const radarQuery = useQuery({ queryKey: radarKey, queryFn: () => loadRadar(runRef) });
   const summary = radarQuery.data?.all_events.find((event) => event.id === eventId);
   const analysisApplicable = summary?.analysis_status !== "not_applicable";
   const analysisQuery = useQuery({
-    queryKey: ["event-analysis", eventId],
-    queryFn: () => loadEventAnalysis(eventId),
+    queryKey: ["event-analysis", runRef, eventId],
+    queryFn: () => loadEventAnalysis(eventId, runRef),
     enabled: Boolean(summary) && analysisApplicable,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
@@ -26,10 +29,10 @@ export function EventDetailPage({ eventId }: EventDetailPageProps) {
     },
   });
   const mutation = useMutation({
-    mutationFn: () => startEventAnalysis(eventId),
+    mutationFn: () => startEventAnalysis(eventId, runRef),
     onSuccess: (data) => {
-      client.setQueryData(["event-analysis", eventId], data);
-      void client.invalidateQueries({ queryKey: ["daily-radar-latest"] });
+      client.setQueryData(["event-analysis", runRef, eventId], data);
+      void client.invalidateQueries({ queryKey: radarKey });
     },
   });
 
@@ -39,9 +42,12 @@ export function EventDetailPage({ eventId }: EventDetailPageProps) {
 
   const analysis = analysisQuery.data;
   const busy = mutation.isPending || analysis?.status === "queued" || analysis?.status === "running";
+  const backHref = runRef === "latest" ? "/events" : `/events?run=${encodeURIComponent(runRef)}`;
   return (
+    <RunContext.Provider value={runRef}>
     <div className="mx-auto max-w-5xl px-4 py-7 sm:px-7 lg:py-10">
-      <a href="/events" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline"><ArrowLeft className="size-4" />全部事件</a>
+      <a href={backHref} className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline"><ArrowLeft className="size-4" />全部事件</a>
+      {runRef !== "latest" && <p className="mt-3 rounded-lg bg-info-soft px-3 py-2 text-xs text-info">这是历史日报中的事件（{runRef}），分析结果会保存在该次运行下。</p>}
       <div className="mt-5 rounded-xl border border-line bg-surface p-5 sm:p-7">
         <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
           <span>排名 {summary.rank}</span><span>·</span>
@@ -67,7 +73,7 @@ export function EventDetailPage({ eventId }: EventDetailPageProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><p className="text-[11px] font-semibold tracking-[0.14em] text-brand">EVENT ANALYSIS</p><h2 id="analysis-heading" className="mt-1 text-xl font-semibold">单事件分析报告</h2></div>
           {!analysisApplicable ? null : analysis?.status === "succeeded" ? (
-            <a href={`/api/radars/latest/events/${eventId}/report`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white"><FileText className="size-4" />查看 Markdown</a>
+            <a href={eventAnalysisUrl(eventId, runRef, "report")} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white"><FileText className="size-4" />查看 Markdown</a>
           ) : (
             <button disabled={busy} onClick={() => mutation.mutate()} className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60">
               {busy && <LoaderCircle className="size-4 animate-spin" />}{busy ? "分析进行中" : analysis?.status === "failed" ? "重新分析" : "生成分析报告"}
@@ -102,5 +108,6 @@ export function EventDetailPage({ eventId }: EventDetailPageProps) {
         {analysisApplicable && !analysis && !analysisQuery.isPending && <div className="mt-4 rounded-xl border border-dashed border-line bg-surface p-8 text-center text-sm text-ink-muted">该事件尚未分析。生成后会保存到本次日报运行下。</div>}
       </section>
     </div>
+    </RunContext.Provider>
   );
 }

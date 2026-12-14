@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 
 from .agent_models import AgentStep
+from .timeutil import shanghai_today
 from .models import (
     CompanyAnnouncement,
     Evidence,
@@ -21,7 +22,7 @@ def render_research_agent_report(
     steps: list[AgentStep],
     report_date: date | None = None,
 ) -> str:
-    report_date = report_date or date.today()
+    report_date = report_date or shanghai_today()
     return f"""# AI Research Agent 报告：{result.report.raw_news.headline}
 
 > 生成日期：{report_date.isoformat()}

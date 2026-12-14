@@ -3,14 +3,18 @@ import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EventListItem } from "../components/EventListItem";
 import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
-import { loadLatestRadar } from "../data/loadLatestRadar";
+import { loadRadar } from "../data/loadLatestRadar";
+import { RunContext } from "../context/RunContext";
 
 const PAGE_SIZE = 50;
 
-export function AllEventsPage() {
+export function AllEventsPage({ runRef = "latest" }: { runRef?: string }) {
   const [keyword, setKeyword] = useState("");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const query = useQuery({ queryKey: ["daily-radar-latest"], queryFn: loadLatestRadar });
+  const query = useQuery({
+    queryKey: runRef === "latest" ? ["daily-radar-latest"] : ["daily-radar", runRef],
+    queryFn: () => loadRadar(runRef),
+  });
   const filtered = useMemo(() => {
     const term = keyword.trim().toLocaleLowerCase();
     if (!term) return query.data?.all_events ?? [];
@@ -27,6 +31,7 @@ export function AllEventsPage() {
   const coreIds = new Set(query.data.events.map((event) => event.id));
   const visible = filtered.slice(0, visibleCount);
   return (
+    <RunContext.Provider value={runRef}>
     <div className="mx-auto max-w-5xl px-4 py-7 sm:px-7 lg:py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -34,7 +39,7 @@ export function AllEventsPage() {
           <h1 className="mt-1 text-3xl font-semibold tracking-[-0.035em]">全部聚类事件</h1>
           <p className="mt-2 text-sm text-ink-muted">共 {query.data.summary.total_event_count} 个事件，按独立来源与新鲜度排序。</p>
         </div>
-        <a href="/today" className="text-sm font-semibold text-brand hover:underline">返回今日雷达</a>
+        <a href={runRef === "latest" ? "/today" : `/history/${encodeURIComponent(runRef)}`} className="text-sm font-semibold text-brand hover:underline">{runRef === "latest" ? "返回今日雷达" : "返回这份历史日报"}</a>
       </div>
 
       <label className="mt-6 flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-3">
@@ -58,5 +63,6 @@ export function AllEventsPage() {
         </button>
       )}
     </div>
+    </RunContext.Provider>
   );
 }

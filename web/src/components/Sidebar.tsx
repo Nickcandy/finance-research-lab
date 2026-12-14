@@ -1,4 +1,4 @@
-import { Activity, BookOpenText, CircleDot, Clock3, FlaskConical, ListTree, Star } from "lucide-react";
+import { Activity, BookOpenText, CircleDot, Clock3, FlaskConical, ListTree, Star, Bot } from "lucide-react";
 
 export function Sidebar() {
   const path = window.location.pathname;
@@ -31,18 +31,29 @@ export function Sidebar() {
           全部事件
         </a>
         <a
+          href="/research"
+          aria-current={path === "/research" ? "page" : undefined}
+          className={`mt-1 flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold ${path === "/research" ? "bg-brand" : "text-sidebar-muted"}`}
+        >
+          <Bot className="size-4" aria-hidden="true" />
+          研究助手
+        </a>
+        <a
           href="/watchlist"
-          aria-current={path === "/watchlist" ? "page" : undefined}
-          className={`mt-1 flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold ${path === "/watchlist" ? "bg-brand" : "text-sidebar-muted"}`}
+          aria-current={path === "/watchlist" || path.startsWith("/stocks/") ? "page" : undefined}
+          className={`mt-1 flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold ${path === "/watchlist" || path.startsWith("/stocks/") ? "bg-brand" : "text-sidebar-muted"}`}
         >
           <Star className="size-4" aria-hidden="true" />
           观察池
         </a>
-        <span className="mt-1 flex cursor-not-allowed items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-muted">
+        <a
+          href="/history"
+          aria-current={path.startsWith("/history") ? "page" : undefined}
+          className={`mt-1 flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold ${path.startsWith("/history") ? "bg-brand" : "text-sidebar-muted"}`}
+        >
           <Clock3 className="size-4" aria-hidden="true" />
           运行记录
-          <span className="ml-auto text-[10px]">稍后</span>
-        </span>
+        </a>
       </nav>
 
       <div className="mt-auto space-y-3">
@@ -53,7 +64,7 @@ export function Sidebar() {
           </div>
           <div className="mt-3 flex items-center gap-2 text-sm font-medium">
             <span className="size-2 rounded-full bg-[#9CC6B8]" />
-            最新成功快照
+            数据来源
           </div>
           <p className="mt-2 text-xs leading-5 text-sidebar-muted">同花顺 · AkShare · BaoStock</p>
         </div>
@@ -62,7 +73,7 @@ export function Sidebar() {
           证据优先
           <span className="text-white/20">·</span>
           <FlaskConical className="size-3.5" aria-hidden="true" />
-          本地运行
+          研究辅助
         </div>
       </div>
     </aside>

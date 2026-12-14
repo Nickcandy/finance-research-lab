@@ -20,12 +20,16 @@ venv/
 /data/baostock_cache/
 /data/company_profile_cache/
 /data/event_cache/
+/data/price_cache/
 /data/agent_runs.sqlite3*
 /reports/*.md
 /reports/*.json
 /reports/event-catalogs/
 /reports/event-analyses/
 /reports/radar-runs/
+/reports/point-in-time/
+/reports/history/
+/reports/agent-runs/
 !/reports/.gitkeep
 
 # Frontend

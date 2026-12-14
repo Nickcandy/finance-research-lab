@@ -296,7 +296,7 @@ def test_candidate_aggregation_marks_conflicting_directions_as_mixed() -> None:
 
     candidate = snapshot["candidate_groups"]["verified"][0]
     assert candidate["impact_direction"] == "mixed"
-    assert candidate["impact_score"] == 12
+    assert candidate["impact_score"] is None  # no net score for two-sided impact
     assert candidate["confidence"] == 0
 
 

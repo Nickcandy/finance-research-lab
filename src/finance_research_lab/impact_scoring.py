@@ -140,5 +140,7 @@ def summarize_event_impact(report: ResearchReport) -> EventImpactSummary:
         if candidate_direction != "unknown"
         else report.value_chain.impact_direction
     )
-    score = round(sum(scores) / len(scores)) if scores else None
+    # Averaging a +60 and a -60 candidate would print 0 next to "mixed"; a two-sided event
+    # has no single signed score.
+    score = round(sum(scores) / len(scores)) if scores and direction != "mixed" else None
     return EventImpactSummary(direction, score, report.event.confidence)

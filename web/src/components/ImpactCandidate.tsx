@@ -5,6 +5,7 @@ import type {
   StockFeatureBreakdown,
 } from "../types/radar";
 import { StockActions } from "./StockActions";
+import { stockHref } from "../context/RunContext";
 
 const tierLabels = {
   pro: "Pro 深度分析",
@@ -29,7 +30,7 @@ export function ImpactCandidate({ candidate }: { candidate: ScoredRadarCandidate
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3">
         <div>
           <p className="text-sm font-semibold">
-            {candidate.name} <span className="text-xs font-normal text-ink-muted">{candidate.symbol}</span>
+            <a href={stockHref(candidate.symbol)} className="hover:text-brand hover:underline" onClick={(event) => event.stopPropagation()}>{candidate.name}</a> <span className="text-xs font-normal text-ink-muted">{candidate.symbol}</span>
           </p>
           <p className="mt-1 text-[11px] text-ink-muted">
             {tierLabels[candidate.analysis_tier]} · 置信度 {candidate.confidence}
