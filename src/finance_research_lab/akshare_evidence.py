@@ -14,6 +14,9 @@ from .timeutil import atomic_write_json, read_json_or_none, shanghai_now, shangh
 OPEN_WINDOW_ANNOUNCEMENT_TTL_SECONDS = 2 * 60 * 60
 # Financial statements change only when a new report is filed.
 FINANCIALS_TTL_SECONDS = 7 * 24 * 60 * 60
+# Operating cash flow row in stock_cash_flow_sheet_ths. AkShare 1.20 reports metric codes
+# ("act_cash_flow_net"); older releases used the Chinese line-item name.
+OPERATING_CASH_FLOW_METRICS = frozenset({"act_cash_flow_net", "经营活动产生的现金流量净额"})
 
 
 class AkShareEvidenceProvider:
@@ -75,12 +78,12 @@ class AkShareEvidenceProvider:
         ak = _akshare()
         rows = _records(ak.stock_financial_analysis_indicator_em(symbol=symbol, indicator="按报告期"))
         cash_flow_rows = _records(
-            ak.stock_financial_cash_new_ths(symbol=_plain_symbol(symbol), indicator="按报告期")
+            ak.stock_cash_flow_sheet_ths(symbol=_plain_symbol(symbol), indicator="按报告期")
         )
         cash_flows = {
             _date_key(_text(row, "report_date")): _number(row, "value")
             for row in cash_flow_rows
-            if _text(row, "metric_name") == "经营活动产生的现金流量净额"
+            if _text(row, "metric_name") in OPERATING_CASH_FLOW_METRICS
         }
         rows.sort(key=lambda row: _date_key(_text(row, "REPORT_DATE")), reverse=True)
         snapshots = tuple(
@@ -114,7 +117,7 @@ class AkShareEvidenceProvider:
         start = (today - timedelta(days=max(lookback_days * 4, 30))).strftime("%Y%m%d")
         end = today.strftime("%Y%m%d")
         rows = _records(
-            ak.stock_zh_a_hist(
+            ak.stock_zh_a_hist_em(
                 symbol=_plain_symbol(symbol), period="daily", start_date=start, end_date=end, adjust="qfq"
             )
         )

@@ -105,10 +105,12 @@ finance-research-lab/
 
 ## 快速开始
 
+需要 Python 3.11 及以上（项目用 3.12，见 `.python-version`）。推荐用 [uv](https://docs.astral.sh/uv/) 安装 Python 和建环境：
+
 ```bash
-python3 -m venv .venv
+uv venv --python 3.12 .venv
 source .venv/bin/activate
-python -m pip install -e '.[akshare,baostock,dev]'
+uv pip install -e '.[akshare,baostock,dev]'
 pytest
 ```
 
@@ -298,6 +300,49 @@ finance-lab research-agent \
   --watchlist data/watchlist.example.csv \
   --output reports/agent-report.md
 ```
+
+## 中长期量化模块（`finance_research_lab.quant`）
+
+日线、只做多、每周或每月才调一次仓的趋势策略研究：数据下载与校验、回测、参数敏感性、模拟盘和本地看板。和上面的事件研究互相独立，依赖装在可选组 `quant` 里。
+
+```bash
+uv pip install -e '.[akshare,baostock,quant,dev]'
+
+finance-lab quant data update            # 下载 / 增量更新 config/quant_universe.yaml 里的全部标的
+finance-lab quant data check             # 数据质量检查（含 ETF 复权因子校验）
+finance-lab quant backtest 000300.SH --strategy ma --param window=200
+finance-lab quant sweep 510300.SH --strategy donchian   # 参数网格：样本内 / 样本外
+finance-lab quant report --strategy ma   # 写 reports/quant/ma.md（含图）
+finance-lab quant paper run              # 模拟盘：更新数据、成交上周信号、记录本周信号
+finance-lab quant paper status
+streamlit run apps/quant_dashboard.py    # 本地看板：当前信号、回测、参数敏感性、模拟盘
+```
+
+**组成**
+
+| 文件 | 作用 |
+|---|---|
+| `config/quant_universe.yaml` | 标的池、成本、样本外起点、模拟盘设置 |
+| `quant/data/` | BaoStock（A 股指数、ETF、个股）和 ccxt（Binance 现货）日线；Parquet 存储；增量更新；质量检查 |
+| `quant/strategies.py` | 均线过滤、唐奇安突破，以及各自的参数网格 |
+| `quant/backtest.py` | vectorbt 回测，外加一份独立的逐日循环实现用来对账 |
+| `quant/research.py` / `report.py` | 样本内外拆分、参数扫描、Markdown 报告和图 |
+| `quant/paper.py` | 模拟盘账本（SQLite）：信号、纸面成交、净值 |
+| `apps/quant_dashboard.py` | Streamlit 看板（只读） |
+| `notebooks/quant/` | 研究 Notebook |
+| `scripts/quant-paper-weekly.*` | 每周五 16:30 自动跑模拟盘的脚本和 launchd 模板 |
+
+**几条写死的规则**
+
+- **不用未来数据**：第 t 天收盘出信号，第 t+1 天开盘价成交；策略代码改不了这一点。
+- **算成本**：每笔成交收手续费和滑点（按标的类型配置）。
+- **对账**：每次报告都用逐日循环重算一遍净值，和 vectorbt 的结果比较，误差在 1e-15 量级。
+- **样本外只用来检验**：`split_date`（默认 2019-01-01）之后的数据不参与挑参数。
+- **复权**：存不复权价格加复权因子，用后复权价格回测（历史价格不会因为新的分红而变动）。BaoStock 的 ETF 复权因子有时是错的（例如 510500 漏了 2015 年的份额合并和 2022 年的大额分红，2024 年的分红因子又被写坏）；配置了 `tracks` 的 ETF 会和跟踪指数逐日对照，偏差超过 10% 的那天按指数重建复权因子，`data check` 和报告里会列出每一处修复。
+
+**当前结论**（2026-12-14 数据，见 `reports/quant/`）：趋势过滤在几乎所有标的上都明显降低了最大回撤；但在 2019 年以后的样本外区间，A 股宽基上的夏普比率基本跑输买入持有，样本内的优势主要来自 2008 年和 2015 年两次大跌。
+
+**网络**：ccxt 不读取 `https_proxy` 环境变量，`quant/data/crypto.py` 会把它显式传给 ccxt。
 
 ## 个股研究 Agent 与技术面
 

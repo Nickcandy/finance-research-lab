@@ -24,11 +24,12 @@
 
 ### 1.1 安装
 
+需要 Python 3.11 及以上（项目用 3.12，见 `.python-version`）：
+
 ```bash
-python3 -m venv .venv
+uv venv --python 3.12 .venv
 source .venv/bin/activate
-python -m pip install -U pip
-python -m pip install -e '.[akshare,baostock,dev]'
+uv pip install -e '.[akshare,baostock,dev]'
 
 cd web
 corepack pnpm install     # 如果 corepack 报签名错误，改用：npx pnpm@10.24.0 install
@@ -105,7 +106,7 @@ finance-lab serve --static-dir web/dist
 
 ## 3. 服务器部署步骤（Ubuntu，非 root 用户）
 
-以下假设你能 `ssh test-server` 登录，且服务器上有 `python3`。
+以下假设你能 `ssh test-server` 登录，且服务器上的 `python3` 是 3.11 及以上（`python3 --version` 确认；版本不够就先装 uv，再用 `uv venv --python 3.12 .venv` 建环境）。
 
 ### 3.1 上传代码并安装
 

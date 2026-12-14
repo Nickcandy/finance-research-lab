@@ -19,7 +19,7 @@ class _AkShare:
         self.market_calls = 0
         self.announcement_calls = 0
 
-    def stock_zh_a_hist(self, **kwargs):
+    def stock_zh_a_hist_em(self, **kwargs):
         self.market_calls += 1
         assert kwargs["symbol"] == "300308"
         return _Frame(
@@ -52,13 +52,13 @@ class _AkShare:
             ]
         )
 
-    def stock_financial_cash_new_ths(self, **kwargs):
+    def stock_cash_flow_sheet_ths(self, **kwargs):
         assert kwargs["symbol"] == "300308"
         return _Frame(
             [
                 {
                     "report_date": "2026-03-31",
-                    "metric_name": "经营活动产生的现金流量净额",
+                    "metric_name": "act_cash_flow_net",
                     "value": 15,
                 }
             ]
@@ -103,7 +103,7 @@ def test_akshare_provider_maps_and_caches_evidence(tmp_path, monkeypatch) -> Non
 def test_akshare_provider_rejects_market_rows_with_missing_required_fields(tmp_path, monkeypatch) -> None:
     ak = _AkShare()
     monkeypatch.setattr(akshare_evidence, "_akshare", lambda: ak)
-    ak.stock_zh_a_hist = lambda **kwargs: _Frame([{"日期": "2026-06-02"}])
+    ak.stock_zh_a_hist_em = lambda **kwargs: _Frame([{"日期": "2026-06-02"}])
 
     provider = AkShareEvidenceProvider(tmp_path)
 

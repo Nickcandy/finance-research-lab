@@ -1,0 +1,45 @@
+# Quant research universe. Edit freely; `finance-lab quant data update` picks up changes.
+#
+# kind: index | etf | stock | crypto
+#   index / etf / stock -> BaoStock daily bars (A-share symbols like 000300.SH)
+#   crypto              -> ccxt public daily candles from `crypto_exchange`
+# paper: true           -> included in the weekly paper-trading run
+# tracks: <index>       -> ETF's underlying index. BaoStock's ETF adjustment factors are
+#                          sometimes wrong (510500: missed 2015 consolidation and 2022
+#                          dividend, corrupted 2024 step); days where the ETF and its index
+#                          disagree by >10% get their adjustment rebuilt from the index.
+
+start_date: "2005-01-01"
+# Parameters may only be chosen on data before this date; data from it onwards is the
+# out-of-sample period and should be looked at once.
+split_date: "2019-01-01"
+crypto_exchange: binance
+
+# Per-side costs. fee is charged on traded value, slippage on price.
+# stock: commission ~0.025% + stamp duty 0.05% (sell side only) averaged over both sides.
+costs:
+  index: {fee: 0.00015, slippage: 0.0005}
+  etf: {fee: 0.00015, slippage: 0.0005}
+  stock: {fee: 0.0005, slippage: 0.001}
+  crypto: {fee: 0.001, slippage: 0.0005}
+
+paper:
+  strategy: ma
+  params: {window: 200}
+  init_cash: 100000
+
+instruments:
+  # Indices: not tradable, used for long history (2005+).
+  - {symbol: 000300.SH, name: 沪深300, kind: index}
+  - {symbol: 000905.SH, name: 中证500, kind: index}
+  - {symbol: 399006.SZ, name: 创业板指, kind: index}
+  # ETFs: tradable versions, used for paper trading.
+  - {symbol: 510300.SH, name: 沪深300ETF, kind: etf, paper: true, tracks: 000300.SH}
+  - {symbol: 510500.SH, name: 中证500ETF, kind: etf, paper: true, tracks: 000905.SH}
+  - {symbol: 159915.SZ, name: 创业板ETF, kind: etf, paper: true, tracks: 399006.SZ}
+  - {symbol: 588000.SH, name: 科创50ETF, kind: etf, paper: true}  # 科创50 index not on BaoStock
+  - {symbol: 518880.SH, name: 黄金ETF, kind: etf}
+  - {symbol: 511010.SH, name: 国债ETF, kind: etf}
+  # Crypto: spot USDT pairs, 7x24, daily candles cut at 00:00 UTC.
+  - {symbol: BTC/USDT, name: 比特币, kind: crypto, paper: true}
+  - {symbol: ETH/USDT, name: 以太坊, kind: crypto, paper: true}

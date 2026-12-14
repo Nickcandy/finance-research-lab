@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Runs the paper-trading update every Friday at 16:30 (after the A-share close).
+  Install:   sed "s#__REPO__#$PWD#g" scripts/quant-paper-weekly.plist > ~/Library/LaunchAgents/com.finance-lab.quant-paper.plist
+             launchctl load ~/Library/LaunchAgents/com.finance-lab.quant-paper.plist
+  Uninstall: launchctl unload ~/Library/LaunchAgents/com.finance-lab.quant-paper.plist && rm that file
+  The proxy env vars are needed for Binance (ccxt); adjust or remove for your network.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.finance-lab.quant-paper</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/sh</string><string>__REPO__/scripts/quant-paper-weekly.sh</string></array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>https_proxy</key><string>http://127.0.0.1:10808</string>
+    <key>http_proxy</key><string>http://127.0.0.1:10808</string>
+  </dict>
+  <key>RunAtLoad</key><false/>
+</dict>
+</plist>

@@ -368,6 +368,10 @@ def build_parser() -> argparse.ArgumentParser:
     sync_profiles.add_argument("--limit", type=int, default=100, help="Maximum pending companies to sync")
     sync_profiles.add_argument("--refresh", action="store_true", help="Ignore fresh caches for target companies")
     sync_profiles.set_defaults(func=sync_company_profiles_cmd)
+
+    from .quant.cli import register as register_quant
+
+    register_quant(subparsers)
     return parser
 
 

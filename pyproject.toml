@@ -7,7 +7,7 @@ name = "finance-research-lab"
 version = "0.1.0"
 description = "Research assistant for watchlists, market news tracing, and Markdown reports."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [{name = "Nickcandy"}]
 dependencies = [
@@ -16,10 +16,22 @@ dependencies = [
 
 [project.optional-dependencies]
 akshare = [
-  "akshare>=1.0",
+  "akshare>=1.20.46",
 ]
 baostock = [
   "baostock>=0.9.2",
+]
+quant = [
+  "baostock>=0.9.2",
+  "ccxt>=4.5",
+  "vectorbt>=1.2",
+  "pyarrow>=15",
+  "pyyaml>=6",
+  "matplotlib>=3.8",
+  "streamlit>=1.40",
+  "jupyterlab>=4",
+  "nbconvert>=7",
+  "ipykernel>=6",
 ]
 dev = [
   "pytest>=8.0",
@@ -42,3 +54,8 @@ src = ["src", "tests"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+filterwarnings = [
+  # vectorbt 1.2 still calls DataFrame.rename(inplace=True), deprecated in pandas 3.1
+  "ignore:The inplace keyword in DataFrame.rename:DeprecationWarning:vectorbt",
+  "ignore::FutureWarning:vectorbt",
+]

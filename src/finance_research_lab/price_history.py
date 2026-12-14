@@ -173,7 +173,7 @@ def fetch_akshare_bars(symbol: str, days: int) -> list[DailyBar]:
     ak = _akshare()
     end = shanghai_now().date()
     start = end - timedelta(days=days)
-    frame = ak.stock_zh_a_hist(
+    frame = ak.stock_zh_a_hist_em(
         symbol=_plain_symbol(symbol),
         period="daily",
         start_date=start.strftime("%Y%m%d"),
