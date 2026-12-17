@@ -178,14 +178,24 @@ class QuantService:
                 "benchmark": bench / bench.iloc[0],
                 "drawdown": drawdown(eq),
                 "benchmark_drawdown": drawdown(bench),
+                "last_day": eq.index,
             }
         )
         weekly = daily.resample(CHART_FREQ).agg(
-            {"equity": "last", "benchmark": "last", "drawdown": "min", "benchmark_drawdown": "min"}
+            {
+                "equity": "last",
+                "benchmark": "last",
+                "drawdown": "min",
+                "benchmark_drawdown": "min",
+                "last_day": "last",  # label each week by its last real bar, never a future Friday
+            }
         ).dropna()
         series = [
-            {"date": ts.strftime("%Y-%m-%d"), **{k: _num(v) for k, v in row.items()}}
-            for ts, row in weekly.iterrows()
+            {
+                "date": row["last_day"].strftime("%Y-%m-%d"),
+                **{k: _num(v) for k, v in row.items() if k != "last_day"},
+            }
+            for _, row in weekly.iterrows()
         ]
         trades = json.loads(full.trades.to_json(orient="records", date_format="iso"))
         for trade in trades:

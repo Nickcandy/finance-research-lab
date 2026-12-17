@@ -72,7 +72,9 @@ def test_backtest_payload_is_weekly_json_safe_and_split(service):
     assert set(payload["metrics"]) == {"full", "is", "oos"}
     assert payload["series"][0]["equity"] == pytest.approx(1.0)
     dates = pd.to_datetime([row["date"] for row in payload["series"]])
-    assert (dates.day_of_week == 4).all()  # weekly, Friday-labelled
+    assert dates.to_series().diff().dropna().min() >= pd.Timedelta(days=1)
+    assert payload["series"][-1]["date"] == "2021-12-31"  # last real bar, not a future Friday
+    assert len(dates.to_period("W-FRI").unique()) == len(dates)  # one point per week
     assert all(row["drawdown"] <= 0 for row in payload["series"])
     json.dumps(payload, allow_nan=False)
     # weekly drawdown keeps the worst day of the week
