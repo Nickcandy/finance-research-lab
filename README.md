@@ -315,6 +315,8 @@ finance-lab quant sweep 510300.SH --strategy donchian   # 参数网格：样本�
 finance-lab quant report --strategy ma   # 写 reports/quant/ma.md（含图）
 finance-lab quant paper run              # 模拟盘：更新数据、成交上周信号、记录本周信号
 finance-lab quant paper status
+finance-lab quant extra update           # 因子研究数据：情绪、估值、财务、资金费率等（见下）
+finance-lab quant extra status
 streamlit run apps/quant_dashboard.py    # 本地看板：当前信号、回测、参数敏感性、模拟盘
 # 网页前端里也有同样四块：finance-lab serve 后打开 /quant（只读；没装 quant 依赖时接口返回 503）
 ```
@@ -331,6 +333,7 @@ streamlit run apps/quant_dashboard.py    # 本地看板：当前信号、回测�
 | `quant/paper.py` | 模拟盘账本（SQLite）：信号、纸面成交、净值 |
 | `apps/quant_dashboard.py` | Streamlit 看板（只读） |
 | `quant/web.py` + `web/src/pages/QuantPage.tsx` | 网页前端的“中长期量化”页：`/api/quant/overview`、`backtest`、`sweep`、`paper` 四个只读接口 |
+| `quant/data/extra.py` | 因子研究数据（`quant extra update / status`），存 `data/quant/extra/<数据集>/<键>.parquet`，见下表 |
 | `notebooks/quant/` | 研究 Notebook |
 | `scripts/quant-paper-weekly.*` | 每周五 16:30 自动跑模拟盘的脚本和 launchd 模板 |
 
@@ -341,6 +344,23 @@ streamlit run apps/quant_dashboard.py    # 本地看板：当前信号、回测�
 - **对账**：每次报告都用逐日循环重算一遍净值，和 vectorbt 的结果比较，误差在 1e-15 量级。
 - **样本外只用来检验**：`split_date`（默认 2019-01-01）之后的数据不参与挑参数。
 - **复权**：存不复权价格加复权因子，用后复权价格回测（历史价格不会因为新的分红而变动）。BaoStock 的 ETF 复权因子有时是错的（例如 510500 漏了 2015 年的份额合并和 2022 年的大额分红，2024 年的分红因子又被写坏）；配置了 `tracks` 的 ETF 会和跟踪指数逐日对照，偏差超过 10% 的那天按指数重建复权因子，`data check` 和报告里会列出每一处修复。
+
+**因子研究数据**（`finance-lab quant extra update [--datasets ...] [--symbols ...]`）
+
+| 数据集 | 内容 | 来源 / 起始 |
+|---|---|---|
+| `a_share_turnover` | 个股换手率、流通股本 | 新浪，`extra.stock_start` 起 |
+| `a_share_valuation` | 个股 PE(TTM)、PB、PS、市现率、市值 | 东方财富数据中心，约 2018 起 |
+| `a_share_fundamentals` | 全市场业绩报表（EPS、营收和净利润及增速、ROE、毛利率），每个报告期一个文件 | 东方财富，2015 起；`date` 是公告日期，按它对齐不会用到未来数据 |
+| `a_share_margin` | 全市场融资融券余额、买入额、担保比例（亿元） | 2012 起 |
+| `a_share_limit` | 每日涨停 / 炸板 / 跌停家数、最高连板 | 来源只保留约三周，历史靠每周运行攒起来 |
+| `crypto_funding` | 币安 USDⓈ-M 永续资金费率（每 8 小时） | 2019 起 |
+| `crypto_open_interest` | 永续持仓量（日） | 来源只给 30 天，历史靠每周运行攒起来 |
+| `crypto_fear_greed` | 恐惧贪婪指数 | alternative.me，2018 起 |
+
+- 个股池默认是**当前**沪深300成分股（`extra.stock_index`，必须加引号，否则 YAML 会把 000300 读成八进制），所以用它回测有幸存者偏差；也可以在 `extra.stocks` 里直接列股票。
+- 东方财富对频繁请求会临时封 IP（`Push2RateLimitError`），逐只股票的循环之间默认停 1 秒（`--pause`）；换手率走新浪，避开了东方财富的行情服务器。
+- 某一项失败不会中断其他项，结尾会列出失败项，退出码为 1。
 
 **当前结论**（2026-12-14 数据，见 `reports/quant/`）：趋势过滤在几乎所有标的上都明显降低了最大回撤；但在 2019 年以后的样本外区间，A 股宽基上的夏普比率基本跑输买入持有，样本内的优势主要来自 2008 年和 2015 年两次大跌。
 

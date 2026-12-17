@@ -43,3 +43,26 @@ instruments:
   # Crypto: spot USDT pairs, 7x24, daily candles cut at 00:00 UTC.
   - {symbol: BTC/USDT, name: 比特币, kind: crypto, paper: true}
   - {symbol: ETH/USDT, name: 以太坊, kind: crypto, paper: true}
+  # Mid-cap coins (research only, not in the paper run). Binance spot listing dates differ,
+  # so histories start at different times (SUI 2023). TON was left out: Binance
+  # stopped TON/USDT trading in mid-2026.
+  - {symbol: SOL/USDT, name: Solana, kind: crypto}
+  - {symbol: BNB/USDT, name: BNB, kind: crypto}
+  - {symbol: XRP/USDT, name: XRP, kind: crypto}
+  - {symbol: DOGE/USDT, name: 狗狗币, kind: crypto}
+  - {symbol: ADA/USDT, name: Cardano, kind: crypto}
+  - {symbol: TRX/USDT, name: 波场 TRON, kind: crypto}
+  - {symbol: AVAX/USDT, name: Avalanche, kind: crypto}
+  - {symbol: LINK/USDT, name: Chainlink, kind: crypto}
+  - {symbol: SUI/USDT, name: Sui, kind: crypto}
+
+# Factor-research inputs: `finance-lab quant extra update` (see quant/data/extra.py).
+extra:
+  # Per-stock turnover and valuation: current CSI 300 members (survivorship bias: stocks
+  # that left the index are missing). Or list them: stocks: [600519.SH, 000858.SZ]
+  stock_index: "000300"
+  stock_start: "2015-01-01"
+  fundamentals_start_year: 2015
+  # Perpetual funding rate and open interest; empty = every crypto instrument above.
+  crypto_derivatives: []
+  futures_exchange: binanceusdm

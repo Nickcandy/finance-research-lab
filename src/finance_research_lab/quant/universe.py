@@ -38,6 +38,21 @@ class PaperConfig:
 
 
 @dataclass(frozen=True)
+class ExtraConfig:
+    """Inputs for factor research beyond daily bars (see ``quant/data/extra.py``)."""
+
+    # Per-stock datasets use ``stocks`` if given, else the current members of ``stock_index``.
+    stocks: tuple[str, ...] = ()
+    stock_index: str | None = "000300"
+    stock_start: str = "2015-01-01"
+    fundamentals_start_year: int = 2015
+    # Spot symbols whose perpetual funding / open interest to collect; empty = all crypto
+    # instruments in the universe.
+    crypto_derivatives: tuple[str, ...] = ()
+    futures_exchange: str = "binanceusdm"
+
+
+@dataclass(frozen=True)
 class Universe:
     instruments: tuple[Instrument, ...]
     costs: dict[str, Costs]
@@ -45,6 +60,7 @@ class Universe:
     split_date: str = "2019-01-01"
     crypto_exchange: str = "binance"
     paper: PaperConfig = field(default_factory=PaperConfig)
+    extra: ExtraConfig = field(default_factory=ExtraConfig)
 
     def get(self, symbol: str) -> Instrument:
         for inst in self.instruments:
@@ -88,6 +104,21 @@ def load_universe(path: str | Path = DEFAULT_UNIVERSE_PATH) -> Universe:
         params={k: int(v) for k, v in (paper_raw.get("params") or {"window": 200}).items()},
         init_cash=float(paper_raw.get("init_cash", 100_000)),
     )
+    extra_raw = raw.get("extra") or {}
+    index = extra_raw.get("stock_index", "000300")
+    if isinstance(index, int) and not isinstance(index, bool):
+        # YAML 1.1 reads 000300 as octal (192), so the original digits are lost.
+        raise ValueError(  # noqa: TRY004 - a config error, reported like the others
+            f'extra.stock_index must be quoted, e.g. stock_index: "000300" (got {index})'
+        )
+    extra = ExtraConfig(
+        stocks=tuple(str(x).upper() for x in extra_raw.get("stocks") or ()),
+        stock_index=str(index) if index else None,
+        stock_start=str(extra_raw.get("stock_start", "2015-01-01")),
+        fundamentals_start_year=int(extra_raw.get("fundamentals_start_year", 2015)),
+        crypto_derivatives=tuple(str(x).upper() for x in extra_raw.get("crypto_derivatives") or ()),
+        futures_exchange=str(extra_raw.get("futures_exchange", "binanceusdm")),
+    )
     return Universe(
         instruments=tuple(instruments),
         costs=costs,
@@ -95,4 +126,5 @@ def load_universe(path: str | Path = DEFAULT_UNIVERSE_PATH) -> Universe:
         split_date=str(raw.get("split_date", "2019-01-01")),
         crypto_exchange=str(raw.get("crypto_exchange", "binance")),
         paper=paper,
+        extra=extra,
     )

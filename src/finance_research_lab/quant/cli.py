@@ -43,13 +43,48 @@ def data_check_cmd(args) -> int:
             frame, repairs = reconcile(frame, read_raw_bars(inst.tracks, args.data_dir))
         issues = check_bars(frame, inst.kind)
         errors += sum(i.level == "error" for i in issues)
-        status = "ok" if not issues else ("ERROR" if any(i.level == "error" for i in issues) else "warn")
+        status = (
+            "ok" if not issues else ("ERROR" if any(i.level == "error" for i in issues) else "warn")
+        )
         print(f"{inst.symbol:<10} {status}")
         for r in repairs:
             print(f"    repaired  {r.describe()}")
         for issue in issues:
             print(f"    {issue.level:<9} {issue.message}")
     return 1 if errors else 0
+
+
+def extra_update_cmd(args) -> int:
+    from .data.extra import update_extra
+
+    results = update_extra(
+        _universe(args),
+        args.datasets,
+        symbols=args.symbols,
+        data_dir=args.data_dir,
+        pause=args.pause,
+    )
+    failed = 0
+    for r in results:
+        if r.error:
+            failed += 1
+            print(f"{r.dataset:<22} {r.key:<12} FAILED  {r.error}")
+        else:
+            print(f"{r.dataset:<22} {r.key:<12} {r.rows:>7} rows  last {r.last}  ({r.added:+d})")
+    print(f"{len(results) - failed} ok, {failed} failed")
+    return 1 if failed else 0
+
+
+def extra_status_cmd(args) -> int:
+    from .data.extra import list_extra
+
+    rows = list_extra(args.data_dir)
+    if not rows:
+        print("nothing stored yet; run `finance-lab quant extra update`")
+        return 0
+    for dataset, key, n, first, last in rows:
+        print(f"{dataset:<22} {key:<12} {n:>7} rows  {first} → {last}")
+    return 0
 
 
 def backtest_cmd(args) -> int:
@@ -59,7 +94,12 @@ def backtest_cmd(args) -> int:
     universe = _universe(args)
     inst = universe.get(args.symbol)
     result = backtest_instrument(
-        universe, inst, args.strategy, _params(args.param), start=args.start, end=args.end,
+        universe,
+        inst,
+        args.strategy,
+        _params(args.param),
+        start=args.start,
+        end=args.end,
         data_dir=args.data_dir,
     )
     print(f"{inst.label} · {args.strategy} {result.params}")
@@ -93,8 +133,12 @@ def report_cmd(args) -> int:
     from .report import write_report
 
     path = write_report(
-        _universe(args), args.strategy, symbols=args.symbols, params=_params(args.param),
-        data_dir=args.data_dir, report_dir=args.output_dir,
+        _universe(args),
+        args.strategy,
+        symbols=args.symbols,
+        params=_params(args.param),
+        data_dir=args.data_dir,
+        report_dir=args.output_dir,
     )
     print(f"wrote {path}")
     return 0
@@ -136,7 +180,11 @@ def paper_status_cmd(args) -> int:
     fills = ledger["fills"]
     print(f"\nfills: {len(fills)}")
     if len(fills):
-        print(fills.tail(args.last)[["symbol", "signal_date", "fill_date", "side", "price"]].to_string(index=False))
+        print(
+            fills.tail(args.last)[
+                ["symbol", "signal_date", "fill_date", "side", "price"]
+            ].to_string(index=False)
+        )
     return 0
 
 
@@ -154,6 +202,24 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     update.set_defaults(func=data_update_cmd)
     check = data_sub.add_parser("check", help="Run data-quality checks")
     check.set_defaults(func=data_check_cmd)
+
+    from .data.extra import DATASETS
+
+    extra = sub.add_parser(
+        "extra", help="Factor inputs: sentiment, valuation, fundamentals, funding"
+    )
+    extra_sub = extra.add_subparsers(dest="extra_command", required=True)
+    eupd = extra_sub.add_parser("update", help="Download or refresh extra datasets")
+    eupd.add_argument("--datasets", nargs="+", choices=DATASETS, help="Default: all")
+    eupd.add_argument(
+        "--symbols", nargs="+", help="Stocks for the per-stock datasets (default: index members)"
+    )
+    eupd.add_argument(
+        "--pause", type=float, default=1.0, help="Seconds between requests to one source"
+    )
+    eupd.set_defaults(func=extra_update_cmd)
+    estat = extra_sub.add_parser("status", help="List stored extra datasets")
+    estat.set_defaults(func=extra_status_cmd)
 
     from .strategies import STRATEGIES
 
