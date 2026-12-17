@@ -1,4 +1,4 @@
-import { Activity, BookOpenText, CircleDot, Clock3, FlaskConical, ListTree, Star, Bot, TrendingUp } from "lucide-react";
+import { Activity, BookOpenText, Calculator, CircleDot, Clock3, FlaskConical, GraduationCap, ListTree, Mail, Star, Bot, TrendingUp } from "lucide-react";
 
 export function Sidebar() {
   const path = window.location.pathname;
@@ -64,6 +64,23 @@ export function Sidebar() {
           <TrendingUp className="size-4" aria-hidden="true" />
           中长期量化
         </a>
+
+        <p className="mt-8 px-3 text-[11px] font-medium tracking-[0.16em] text-sidebar-muted">价值投资</p>
+        {[
+          { href: "/value", label: "学习总览", Icon: GraduationCap, active: path === "/value" || path.startsWith("/value/lessons") || path === "/value/glossary" },
+          { href: "/value/letters", label: "股东信", Icon: Mail, active: path === "/value/letters" },
+          { href: "/value/calculator", label: "估值计算器", Icon: Calculator, active: path === "/value/calculator" },
+        ].map(({ href, label, Icon, active }, index) => (
+          <a
+            key={href}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={`${index === 0 ? "mt-3" : "mt-1"} flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold ${active ? "bg-brand" : "text-sidebar-muted"}`}
+          >
+            <Icon className="size-4" aria-hidden="true" />
+            {label}
+          </a>
+        ))}
       </nav>
 
       <div className="mt-auto space-y-3">

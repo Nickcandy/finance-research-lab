@@ -366,6 +366,23 @@ streamlit run apps/quant_dashboard.py    # 本地看板：当前信号、回测�
 
 **网络**：ccxt 不读取 `https_proxy` 环境变量，`quant/data/crypto.py` 会把它显式传给 ccxt。
 
+## 价值投资学习（网页 `/value`）
+
+以巴菲特、芒格的一手材料为主线的学习区，英文为主、每段配一句中文要点。和量化模块的分工：核心仓拿宽基指数（量化页研究怎么拿），个股卫星仓用这里的方法研究。
+
+| 页面 | 内容 |
+|---|---|
+| `/value` | 学习总览：进度、下一步、9 课（学习方法 + 8 个主题）、2027 学习安排 |
+| `/value/lessons/<id>` | 课文、要读的原信（链接伯克希尔官网）、术语、英文思考题（可保存回答）、练习 |
+| `/value/letters` | 1977 年至今股东信进度表：状态、一句英文摘要、笔记 |
+| `/value/calculator` | 买入拆解（基本面覆盖比例）+ 十年三情景 + 十年五问 + 跟踪指标，可存成卡片 |
+| `/value/glossary` | 中英术语表 |
+
+- 课程内容在 `web/src/content/valueCourse.ts`，是自己写的学习笔记；原信不转载，只给官网链接。
+- 阅读进度、回答和估值卡存在 `data/value/study.json`（`value_store.py`），**有意提交进 git**，当作学习记录。
+- 接口：`GET /api/value/state`，`PUT /api/value/letters/<year>`、`/api/value/lessons/<id>`、`/api/value/cards/<id>`，`DELETE /api/value/cards/<id>`。
+- 估值公式在 `web/src/utils/valuation.ts`（有单元测试）。这是学习工具，不构成买卖建议。
+
 ## 个股研究 Agent 与技术面
 
 ### 研究助手（真正的 Agent）

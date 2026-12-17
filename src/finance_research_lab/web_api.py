@@ -40,6 +40,7 @@ from .radar_history import (
     read_history,
 )
 from .radar_runs import ACTIVE_STATUSES, RESUMABLE_STATUSES, RadarRunStore
+from .value_store import DEFAULT_STUDY_PATH, StudyNotFound, StudyStore, StudyValidationError
 from .stock_agent import AgentDataConfig, AgentRunStore, build_stock_tools, run_stock_agent
 from .workflow import run_daily_radar_workflow
 from .watchlist_store import (
@@ -58,6 +59,9 @@ _EVENT_REPORT_RE = re.compile(rf"^/api/radars/{_RUN_REF}/events/(evt_[0-9a-f]{{1
 _HISTORY_ITEM_RE = re.compile(r"^/api/radars/history/(\d{8}T\d{6}[+-]\d{4})$")
 _TECHNICAL_RE = re.compile(r"^/api/stocks/([0-9A-Za-z.]{6,9})/technical$")
 _AGENT_RUN_RE = re.compile(r"^/api/agent/runs/([0-9T]{15}-[0-9a-f]{6})$")
+_VALUE_LETTER_RE = re.compile(r"^/api/value/letters/(\d{4})$")
+_VALUE_LESSON_RE = re.compile(r"^/api/value/lessons/([a-z0-9-]{2,40})$")
+_VALUE_CARD_RE = re.compile(r"^/api/value/cards/([a-z0-9][a-z0-9-]{0,47})$")
 _QUANT_PATHS = {"/api/quant/overview", "/api/quant/backtest", "/api/quant/sweep", "/api/quant/paper"}
 SESSION_COOKIE = "frl_session"
 ACCESS_PASSWORD_ENV = "FRL_ACCESS_PASSWORD"
@@ -667,6 +671,7 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
         agent_service: StockAgentService | None = None,
         price_cache_path: str | Path = "data/price_cache",
         quant_service: Any = None,
+        study_store: StudyStore | None = None,
         **kwargs: Any,
     ) -> None:
         self.snapshot_path = Path(snapshot_path)
@@ -679,6 +684,7 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
         self.agent_service = agent_service
         self.price_cache_path = price_cache_path
         self.quant_service = quant_service
+        self.study_store = study_store or StudyStore(DEFAULT_STUDY_PATH)
         super().__init__(*args, **kwargs)
 
     # ---- dispatch -------------------------------------------------------
@@ -753,6 +759,9 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
         if path in _QUANT_PATHS:
             self._write_quant(path, query)
             return
+        if path == "/api/value/state":
+            self._write_json(HTTPStatus.OK, self.study_store.state())
+            return
         technical_match = _TECHNICAL_RE.match(path)
         if technical_match:
             self._write_technical(technical_match.group(1))
@@ -814,9 +823,41 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
         else:
             self._write_json(status, payload)
 
+    def do_PUT(self) -> None:
+        path, _ = self._route()
+        if not self._guard(path):
+            return
+        letter = _VALUE_LETTER_RE.match(path)
+        lesson = _VALUE_LESSON_RE.match(path)
+        card = _VALUE_CARD_RE.match(path)
+        if not (letter or lesson or card):
+            self._write_not_found()
+            return
+        try:
+            payload = self._read_json_body(max_bytes=64_000)
+            if letter:
+                result = self.study_store.update_letter(int(letter.group(1)), payload)
+            elif lesson:
+                result = self.study_store.update_lesson(lesson.group(1), payload)
+            else:
+                result = self.study_store.save_card(card.group(1), payload)  # type: ignore[union-attr]
+        except StudyValidationError as exc:
+            self._write_json(HTTPStatus.BAD_REQUEST, {"error": "bad_request", "message": str(exc)})
+        except Exception as exc:
+            self._write_service_error(exc)
+        else:
+            self._write_json(HTTPStatus.OK, result)
+
     def do_DELETE(self) -> None:
         path, _ = self._route()
         if not self._guard(path):
+            return
+        card = _VALUE_CARD_RE.match(path)
+        if card:
+            try:
+                self._write_json(HTTPStatus.OK, self.study_store.delete_card(card.group(1)))
+            except StudyNotFound:
+                self._write_json(HTTPStatus.NOT_FOUND, {"error": "card_not_found", "message": "没有这张卡片"})
             return
         prefix = "/api/watchlist/"
         if not path.startswith(prefix):
@@ -1212,6 +1253,7 @@ def create_server(
     agent_service: StockAgentService | None = None,
     price_cache_path: str | Path = "data/price_cache",
     quant_service: Any = None,
+    study_store: StudyStore | None = None,
 ) -> RadarServer:
     config = analysis_config or AnalysisConfig()
     agent_service = agent_service or StockAgentService(snapshot_path, config)
@@ -1250,6 +1292,7 @@ def create_server(
         agent_service=agent_service,
         price_cache_path=price_cache_path,
         quant_service=quant_service,
+        study_store=study_store or StudyStore(DEFAULT_STUDY_PATH),
     )
     server = RadarServer((host, port), handler)
     server.agent_service = agent_service

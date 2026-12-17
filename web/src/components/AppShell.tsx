@@ -23,6 +23,7 @@ export function AppShell({ children }: AppShellProps) {
             <a href="/watchlist" className="text-sidebar-muted hover:text-white">观察池</a>
             <a href="/history" className="text-sidebar-muted hover:text-white">记录</a>
             <a href="/quant" className="text-sidebar-muted hover:text-white">量化</a>
+            <a href="/value" className="text-sidebar-muted hover:text-white">价值</a>
           </nav>
         </div>
       </div>
